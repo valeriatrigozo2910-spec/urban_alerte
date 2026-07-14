@@ -1,0 +1,6 @@
+{
+  "name": "Urban Alert",
+  "description": "Sistema inteligente de prevención de desastres urbanos con mapas georreferenciados, semáforo de riesgo y alertas tempranas para Tarapoto y Morales.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
