@@ -63,6 +63,8 @@ import {
   AIAnalysis
 } from "./types.js";
 
+import { initialDb } from "./fallbackDb";
+
 export default function App() {
   // --- DATABASE STATE ---
   const [db, setDb] = useState<{
@@ -163,6 +165,14 @@ export default function App() {
   } | null>(null);
 
   // --- LOAD DATABASE ---
+  const saveLocalDb = (data: any) => {
+    try {
+      localStorage.setItem("urbanalert_db", JSON.stringify(data));
+    } catch (e) {
+      console.error("No se pudo guardar en localStorage", e);
+    }
+  };
+
   const fetchDbState = async () => {
     try {
       setLoading(true);
@@ -170,10 +180,28 @@ export default function App() {
       if (!res.ok) throw new Error("Error al obtener datos del servidor");
       const data = await res.json();
       setDb(data);
+      saveLocalDb(data);
       setError(null);
     } catch (err: any) {
-      console.error(err);
-      setError(err.message || "Fallo en la comunicación con el servidor");
+      console.warn("Fallo al conectar con el backend, usando almacenamiento local de respaldo:", err);
+      
+      const localDataRaw = localStorage.getItem("urbanalert_db");
+      if (localDataRaw) {
+        try {
+          const parsed = JSON.parse(localDataRaw);
+          setDb(parsed);
+          setError(null);
+        } catch (e) {
+          console.error("Error analizando la base de datos de localStorage, restableciendo a valores por defecto", e);
+          saveLocalDb(initialDb);
+          setDb(initialDb);
+          setError(null);
+        }
+      } else {
+        saveLocalDb(initialDb);
+        setDb(initialDb);
+        setError(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -199,10 +227,15 @@ export default function App() {
       if (res.ok) {
         triggerSuccessMsg("Base de datos restablecida con éxito al sector de Tarapoto");
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Restableciendo base de datos localmente debido a falta de servidor:", e);
     }
+    
+    saveLocalDb(initialDb);
+    setDb(initialDb);
+    triggerSuccessMsg("Base de datos local restablecida con éxito");
   };
 
   // Submit report from citizen app
@@ -212,38 +245,86 @@ export default function App() {
       alert("Por favor ingresa una descripción del suceso");
       return;
     }
+    
+    const payload = {
+      type: newReportType,
+      severity: newReportSeverity,
+      description: newReportDesc,
+      latitude: newReportCoords.lat,
+      longitude: newReportCoords.lng,
+      locationName: newReportLocation,
+      reporterName: db?.gamification.name || "Valeria Trigozo",
+      reporterPhone: db?.gamification.phone || "+51 942 222 111",
+      hasAudio: !!recordedAudioTranscript,
+      audioTranscript: recordedAudioTranscript
+    };
+
     try {
       setSubmittingReport(true);
-      const payload = {
-        type: newReportType,
-        severity: newReportSeverity,
-        description: newReportDesc,
-        latitude: newReportCoords.lat,
-        longitude: newReportCoords.lng,
-        locationName: newReportLocation,
-        reporterName: db?.gamification.name || "Valeria Trigozo",
-        reporterPhone: db?.gamification.phone || "+51 942 222 111",
-        hasAudio: !!recordedAudioTranscript,
-        audioTranscript: recordedAudioTranscript
-      };
-
       const res = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
 
-      if (!res.ok) throw new Error("Fallo al enviar reporte");
-      
-      triggerSuccessMsg("¡Reporte de riesgo enviado georreferenciadamente con validación IA en curso!");
-      setNewReportDesc("");
-      setRecordedAudioTranscript("");
-      setMobileScreen("inicio"); // Redirect to map/inicio
-      fetchDbState();
+      if (res.ok) {
+        triggerSuccessMsg("¡Reporte de riesgo enviado georreferenciadamente con validación IA en curso!");
+        setNewReportDesc("");
+        setRecordedAudioTranscript("");
+        setMobileScreen("inicio");
+        fetchDbState();
+        return;
+      }
     } catch (err: any) {
-      alert(err.message);
+      console.warn("Registrando reporte en base de datos local debido a falta de servidor:", err);
     } finally {
       setSubmittingReport(false);
+    }
+
+    // Fallback local:
+    if (db) {
+      const newReport: CitizenReport = {
+        id: "rep-" + Date.now().toString(),
+        type: newReportType,
+        severity: newReportSeverity,
+        description: newReportDesc,
+        latitude: newReportCoords.lat,
+        longitude: newReportCoords.lng,
+        locationName: newReportLocation,
+        status: ReportStatus.PENDING,
+        reporterName: db.gamification.name,
+        reporterPhone: db.gamification.phone,
+        reporterReputation: 4,
+        timestamp: new Date().toISOString(),
+        upvotes: 0,
+        hasAudio: !!recordedAudioTranscript,
+        audioTranscript: recordedAudioTranscript
+      };
+
+      const updatedDb = {
+        ...db,
+        reports: [newReport, ...db.reports],
+        gamification: {
+          ...db.gamification,
+          points: db.gamification.points + 20,
+          reportsSubmitted: db.gamification.reportsSubmitted + 1
+        },
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Reporte local creado: ${newReport.id} - ${newReport.locationName}`,
+            author: newReport.reporterName
+          },
+          ...db.logs
+        ]
+      };
+      
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Reporte guardado localmente en tu navegador!");
+      setNewReportDesc("");
+      setRecordedAudioTranscript("");
+      setMobileScreen("inicio");
     }
   };
 
@@ -254,9 +335,38 @@ export default function App() {
       if (res.ok) {
         triggerSuccessMsg("¡Confirmación vecinal registrada! Sumaste 10 pts a Valeria Trigozo.");
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Upvote local registrado:", e);
+    }
+
+    if (db) {
+      const updatedReports = db.reports.map(r => {
+        if (r.id === reportId) {
+          return { ...r, upvotes: r.upvotes + 1 };
+        }
+        return r;
+      });
+      const updatedDb = {
+        ...db,
+        reports: updatedReports,
+        gamification: {
+          ...db.gamification,
+          points: db.gamification.points + 5
+        },
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Confirmación vecinal añadida localmente al reporte ${reportId}`,
+            author: "Comunidad Vecinal"
+          },
+          ...db.logs
+        ]
+      };
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Confirmación guardada localmente!");
     }
   };
 
@@ -272,11 +382,47 @@ export default function App() {
       if (res.ok) {
         triggerSuccessMsg(`Reporte verificado exitosamente como [${status}] y notificado en el mapa.`);
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Validación local registrada:", e);
     } finally {
       setValidatingReportId(null);
+    }
+
+    if (db) {
+      const updatedReports = db.reports.map(r => {
+        if (r.id === reportId) {
+          return { 
+            ...r, 
+            status, 
+            validationNotes: notes, 
+            severity: (severity as any) || r.severity 
+          };
+        }
+        return r;
+      });
+      const isOk = status === ReportStatus.VALIDATED_CIVIL_DEFENSE || status === ReportStatus.VALIDATED_MUNICIPAL;
+      const updatedDb = {
+        ...db,
+        reports: updatedReports,
+        gamification: {
+          ...db.gamification,
+          points: db.gamification.points + (isOk ? 50 : 0),
+          verifiedReports: db.gamification.verifiedReports + (isOk ? 1 : 0)
+        },
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Reporte ${reportId} validado localmente como [${status}]. Notas: ${notes || 'Ninguna'}`,
+            author: status === ReportStatus.VALIDATED_CIVIL_DEFENSE ? "Defensa Civil (Local)" : "Municipalidad (Local)"
+          },
+          ...db.logs
+        ]
+      };
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg(`Reporte guardado como [${status}] localmente.`);
     }
   };
 
@@ -285,17 +431,53 @@ export default function App() {
     try {
       setAnalyzingAiId(reportId);
       const res = await fetch(`/api/reports/${reportId}/analyze-ai`, { method: "POST" });
-      if (!res.ok) throw new Error("Fallo en el servicio de Inteligencia Artificial");
-      const data = await res.json();
-      
-      if (data.success) {
-        triggerSuccessMsg(`Análisis automático de Gemini completado. Confianza de clasificación: ${data.analysis.confidence}%`);
-        fetchDbState();
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          triggerSuccessMsg(`Análisis automático de Gemini completado. Confianza de clasificación: ${data.analysis.confidence}%`);
+          fetchDbState();
+          return;
+        }
       }
     } catch (err: any) {
-      alert("Error procesando con Gemini: " + err.message);
+      console.warn("Gemini falló o no hay conexión, simulando análisis local:", err);
     } finally {
       setAnalyzingAiId(null);
+    }
+
+    if (db) {
+      const report = db.reports.find(r => r.id === reportId);
+      if (report) {
+        const mockAnalysis: AIAnalysis = {
+          isSpam: report.description.toLowerCase().includes("basura") && !report.description.toLowerCase().includes("quebrada"),
+          confidence: 92,
+          suggestedPriority: report.severity === "CRITICO" ? "CRITICO" : "ALTO",
+          hazardClassification: report.type,
+          evacuationAction: "Simulacro Local: Manténgase alejado de laderas mojadas y ubique rutas de escape hacia zona alta.",
+          summaryTranslated: "Análisis simulado local: " + report.description.substring(0, 50) + "..."
+        };
+        const updatedReports = db.reports.map(r => {
+          if (r.id === reportId) {
+            return { ...r, aiAnalysis: mockAnalysis, severity: mockAnalysis.suggestedPriority };
+          }
+          return r;
+        });
+        const updatedDb = {
+          ...db,
+          reports: updatedReports,
+          logs: [
+            {
+              timestamp: new Date().toISOString(),
+              action: `Análisis de IA local (Simulado offline) completado para reporte ${reportId}`,
+              author: "AI Simulator (Local)"
+            },
+            ...db.logs
+          ]
+        };
+        saveLocalDb(updatedDb);
+        setDb(updatedDb);
+        triggerSuccessMsg("¡Análisis de IA local completado!");
+      }
     }
   };
 
@@ -306,17 +488,18 @@ export default function App() {
       alert("Por favor completa los campos del mensaje de alerta");
       return;
     }
+
+    let lat = -6.4800, lng = -76.3600;
+    if (newAlertSector.includes("Banda") || newAlertSector.includes("La Banda")) {
+      lat = -6.4805; lng = -76.3582;
+    } else if (newAlertSector.includes("Atumpampa")) {
+      lat = -6.4750; lng = -76.3630;
+    } else if (newAlertSector.includes("Cumbaza")) {
+      lat = -6.4710; lng = -76.3880;
+    }
+
     try {
       setSubmittingAlert(true);
-      let lat = -6.4800, lng = -76.3600;
-      if (newAlertSector.includes("Banda") || newAlertSector.includes("La Banda")) {
-        lat = -6.4805; lng = -76.3582;
-      } else if (newAlertSector.includes("Atumpampa")) {
-        lat = -6.4750; lng = -76.3630;
-      } else if (newAlertSector.includes("Cumbaza")) {
-        lat = -6.4710; lng = -76.3880;
-      }
-
       const res = await fetch("/api/alerts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -334,22 +517,62 @@ export default function App() {
 
       if (res.ok) {
         triggerSuccessMsg("¡Alerta de emergencia temprana transmitida en tiempo real!");
-        
-        // Populate push notification inside the phone simulator immediately
         setActiveNotification({
           title: `⚠️ ${newAlertTitle}`,
           message: newAlertMsg,
           alertId: "alert-temp"
         });
-
         setNewAlertTitle("");
         setNewAlertMsg("");
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Emitiendo alerta localmente debido a falta de servidor:", e);
     } finally {
       setSubmittingAlert(false);
+    }
+
+    if (db) {
+      const newAlert: ActiveAlert = {
+        id: "alert-" + Date.now().toString(),
+        title: newAlertTitle,
+        message: newAlertMsg,
+        severity: newAlertSeverity,
+        targetSector: newAlertSector,
+        latitude: lat,
+        longitude: lng,
+        radiusKm: parseFloat(newAlertRadius),
+        timestamp: new Date().toISOString(),
+        active: true,
+        createdBy: "DEFENSA_CIVIL"
+      };
+
+      const updatedDb = {
+        ...db,
+        alerts: [newAlert, ...db.alerts],
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `ALERT TEMPRANA LOCAL: ${newAlert.title} para ${newAlert.targetSector}`,
+            author: newAlert.createdBy
+          },
+          ...db.logs
+        ]
+      };
+
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Alerta de emergencia guardada localmente!");
+      
+      setActiveNotification({
+        title: `⚠️ ${newAlertTitle}`,
+        message: newAlertMsg,
+        alertId: newAlert.id
+      });
+
+      setNewAlertTitle("");
+      setNewAlertMsg("");
     }
   };
 
@@ -360,9 +583,34 @@ export default function App() {
       if (res.ok) {
         triggerSuccessMsg("Alerta archivada del canal público con éxito.");
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Desactivando alerta localmente:", e);
+    }
+
+    if (db) {
+      const updatedAlerts = db.alerts.map(a => {
+        if (a.id === alertId) {
+          return { ...a, active: false };
+        }
+        return a;
+      });
+      const updatedDb = {
+        ...db,
+        alerts: updatedAlerts,
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Alerta desactivada localmente: ${alertId}`,
+            author: "Defensa Civil (Local)"
+          },
+          ...db.logs
+        ]
+      };
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("Alerta archivada localmente con éxito.");
     }
   };
 
@@ -385,11 +633,48 @@ export default function App() {
         setNewForumContent("");
         setIsBrigadeHelp(false);
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Publicando post localmente debido a falta de servidor:", e);
     } finally {
       setSubmittingPost(false);
+    }
+
+    if (db) {
+      const newPost: ForumPost = {
+        id: "post-" + Date.now().toString(),
+        authorName: db.gamification.name,
+        authorBadge: db.gamification.badgeTitle,
+        content: newForumContent,
+        timestamp: new Date().toISOString(),
+        upvotes: 0,
+        repliesCount: 0,
+        isBrigadeHelp: !!isBrigadeHelp
+      };
+
+      const updatedDb = {
+        ...db,
+        forum: [newPost, ...db.forum],
+        gamification: {
+          ...db.gamification,
+          points: db.gamification.points + 10
+        },
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Nuevo post local de ${newPost.authorName}: ${newPost.content.substring(0, 30)}...`,
+            author: newPost.authorName
+          },
+          ...db.logs
+        ]
+      };
+
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Post de recomendación guardado localmente!");
+      setNewForumContent("");
+      setIsBrigadeHelp(false);
     }
   };
 
@@ -409,8 +694,6 @@ export default function App() {
       });
       if (res.ok) {
         triggerSuccessMsg("¡Parámetros climáticos actualizados! Alerta de lluvia extrema activada.");
-        
-        // Push notification simulation on the phone
         if (parseFloat(simRainMm) > 50) {
           setActiveNotification({
             title: "⚠️ Lluvia Extrema Activa",
@@ -418,13 +701,47 @@ export default function App() {
             alertId: "alert-climate"
           });
         }
-
         fetchDbState();
+        return;
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Simulando clima localmente debido a falta de servidor:", e);
     } finally {
       setSimulatingWeather(false);
+    }
+
+    if (db) {
+      const updatedWeather: TarapotoWeather = {
+        ...db.weather,
+        precipitationMm: parseFloat(simRainMm),
+        senamhiRiskIndex: simRisk,
+        description: simDesc
+      };
+
+      const updatedDb = {
+        ...db,
+        weather: updatedWeather,
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Simulación climática local actualizada. Precipitación: ${simRainMm}mm, Riesgo: ${simRisk}`,
+            author: "Meteorólogo de Guardia (Local)"
+          },
+          ...db.logs
+        ]
+      };
+
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Parámetros climáticos locales actualizados!");
+
+      if (parseFloat(simRainMm) > 50) {
+        setActiveNotification({
+          title: "⚠️ Lluvia Extrema Activa",
+          message: `Precipitación de ${simRainMm}mm registrada en Tarapoto (Simulación Local).`,
+          alertId: "alert-climate-local"
+        });
+      }
     }
   };
 
