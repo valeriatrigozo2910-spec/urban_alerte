@@ -5,10 +5,14 @@
 
 export enum ReportStatus {
   PENDING = "PENDING",
+  IN_VALIDATION = "IN_VALIDATION",
+  VERIFIED = "VERIFIED",
+  REJECTED = "REJECTED",
+  ATTENDED = "ATTENDED",
+  CLOSED = "CLOSED",
   VALIDATED_MUNICIPAL = "VALIDATED_MUNICIPAL",
   VALIDATED_CIVIL_DEFENSE = "VALIDATED_CIVIL_DEFENSE",
-  SPAM = "SPAM",
-  CLOSED = "CLOSED"
+  SPAM = "SPAM"
 }
 
 export enum AlertSeverity {
@@ -54,6 +58,14 @@ export interface CitizenReport {
   aiAnalysis?: AIAnalysis;
   hasAudio?: boolean;
   audioTranscript?: string;
+  validationScore?: number;
+  validationFactors?: {
+    gps: boolean;
+    proximity: boolean;
+    reputation: number;
+    aiConfidence: number;
+    upvotes: number;
+  };
 }
 
 export interface ActiveAlert {
@@ -74,7 +86,7 @@ export interface RiskZone {
   id: string;
   name: string;
   hazardType: HazardType;
-  riskLevel: "VERDE" | "AMARILLO" | "NARANJA" | "ROJO";
+  riskLevel: "VERDE" | "AMARILLO" | "NARANJA" | "ROJO" | "CRITICO";
   description: string;
   coordinates: { lat: number; lng: number }[]; // polygon path
   populationCount: number;
@@ -105,6 +117,8 @@ export interface ForumPost {
 export interface UserGamification {
   name: string;
   phone: string;
+  dni?: string;
+  isRegistered?: boolean;
   points: number;
   level: number;
   badgeTitle: string;

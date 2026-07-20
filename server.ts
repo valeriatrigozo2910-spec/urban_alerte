@@ -267,6 +267,8 @@ const defaultForum: ForumPost[] = [
 const defaultGamification: UserGamification = {
   name: "Valeria Trigozo",
   phone: "+51 942 222 111",
+  dni: "45829103",
+  isRegistered: false,
   points: 420,
   level: 4,
   badgeTitle: "Vigilante Comunitario Senior",
@@ -321,12 +323,82 @@ const initialDb: AppDatabase = {
   ]
 };
 
+// Helper: Multi-factor validation score calculation
+function calculateValidationScore(report: CitizenReport, allReports: CitizenReport[]): { score: number; factors: { gps: boolean; proximity: boolean; reputation: number; aiConfidence: number; upvotes: number } } {
+  // 1. GPS bounds check for Tarapoto
+  const isGpsValid = report.latitude >= -6.55 && report.latitude <= -6.40 && report.longitude >= -76.45 && report.longitude <= -76.30;
+  const gpsPoints = isGpsValid ? 20 : 0;
+
+  // 2. Proximity check (same hazard type, within ~1.5km, roughly 0.015 deg)
+  const similarReports = allReports.filter(r => {
+    if (r.id === report.id) return false;
+    if (r.type !== report.type) return false;
+    const latDiff = Math.abs(r.latitude - report.latitude);
+    const lngDiff = Math.abs(r.longitude - report.longitude);
+    const distanceDegree = Math.sqrt(latDiff * latDiff + lngDiff * lngDiff);
+    return distanceDegree < 0.015;
+  });
+  const proximityPoints = similarReports.length > 0 ? 20 : 0;
+
+  // 3. User Reputation
+  const rep = report.reporterReputation || 4;
+  const reputationPoints = (rep / 5) * 20;
+
+  // 4. AI Confidence
+  let aiPoints = 0;
+  let aiConf = 75;
+  if (report.aiAnalysis) {
+    aiConf = report.aiAnalysis.confidence;
+    if (!report.aiAnalysis.isSpam) {
+      aiPoints = (aiConf / 100) * 20;
+    }
+  } else {
+    aiPoints = 15; // default midpoint
+  }
+
+  // 5. Community validations (upvotes)
+  const upvotes = report.upvotes || 0;
+  const upvotesPoints = Math.min(upvotes * 4, 20);
+
+  const totalScore = Math.round(gpsPoints + proximityPoints + reputationPoints + aiPoints + upvotesPoints);
+
+  return {
+    score: totalScore,
+    factors: {
+      gps: isGpsValid,
+      proximity: similarReports.length > 0,
+      reputation: rep,
+      aiConfidence: aiConf,
+      upvotes: upvotes
+    }
+  };
+}
+
 // Helper to read and write db file
 function readDb(): AppDatabase {
   if (fs.existsSync(DB_FILE)) {
     try {
       const raw = fs.readFileSync(DB_FILE, "utf-8");
-      return JSON.parse(raw);
+      const dbInstance: AppDatabase = JSON.parse(raw);
+      
+      // Auto-populate validation score for any report lacking it
+      let databaseChanged = false;
+      dbInstance.reports.forEach(r => {
+        if (r.validationScore === undefined) {
+          const { score, factors } = calculateValidationScore(r, dbInstance.reports);
+          r.validationScore = score;
+          r.validationFactors = factors;
+          if (r.status === ReportStatus.PENDING) {
+            r.status = score >= 75 ? ReportStatus.VERIFIED : (score >= 40 ? ReportStatus.IN_VALIDATION : ReportStatus.PENDING);
+          }
+          databaseChanged = true;
+        }
+      });
+      if (databaseChanged) {
+        writeDb(dbInstance);
+      }
+
+      return dbInstance;
     } catch (e) {
       console.error("Error reading JSON db, resetting to default seed", e);
       return initialDb;
@@ -405,6 +477,18 @@ async function startServer() {
       audioTranscript: audioTranscript || ""
     };
 
+    // Calculate initial validation score and auto-map status
+    const { score, factors } = calculateValidationScore(newReport, db.reports);
+    newReport.validationScore = score;
+    newReport.validationFactors = factors;
+    if (score >= 75) {
+      newReport.status = ReportStatus.VERIFIED;
+    } else if (score >= 40) {
+      newReport.status = ReportStatus.IN_VALIDATION;
+    } else {
+      newReport.status = ReportStatus.PENDING;
+    }
+
     // Auto update gamification points for submitting a report
     db.gamification.points += 20;
     db.gamification.reportsSubmitted += 1;
@@ -412,7 +496,7 @@ async function startServer() {
     // Add log
     db.logs.unshift({
       timestamp: new Date().toISOString(),
-      action: `Reporte comunitario creado: ${newReport.id} - ${newReport.locationName}`,
+      action: `Reporte comunitario creado con autovalidación (${score}%): ${newReport.id} - ${newReport.locationName}`,
       author: newReport.reporterName
     });
 
@@ -430,13 +514,25 @@ async function startServer() {
           const reportIdx = freshDb.reports.findIndex(r => r.id === newReport.id);
           if (reportIdx !== -1) {
             freshDb.reports[reportIdx].aiAnalysis = aiAnalysis;
+            
+            // Recalculate validation score with AI analysis feedback
+            const { score: updatedScore, factors: updatedFactors } = calculateValidationScore(freshDb.reports[reportIdx], freshDb.reports);
+            freshDb.reports[reportIdx].validationScore = updatedScore;
+            freshDb.reports[reportIdx].validationFactors = updatedFactors;
+            
+            if (updatedScore >= 75) {
+              freshDb.reports[reportIdx].status = ReportStatus.VERIFIED;
+            } else if (updatedScore >= 40) {
+              freshDb.reports[reportIdx].status = ReportStatus.IN_VALIDATION;
+            }
+
             // If AI detects a critical landslide/inundation with high confidence, auto-prioritize to Critical
             if (aiAnalysis.suggestedPriority === "CRITICO" && aiAnalysis.confidence > 75) {
               freshDb.reports[reportIdx].severity = "CRITICO";
             }
             freshDb.logs.unshift({
               timestamp: new Date().toISOString(),
-              action: `Análisis automático de IA completado para reporte ${newReport.id}. Prioridad recomendada: ${aiAnalysis.suggestedPriority}.`,
+              action: `Análisis automático de IA y validación recalculada (${updatedScore}%) para reporte ${newReport.id}.`,
               author: "AI Engine (Gemini)"
             });
             writeDb(freshDb);
@@ -492,12 +588,24 @@ async function startServer() {
       const rep = currentDb.reports.find(r => r.id === id);
       if (rep) {
         rep.aiAnalysis = analysis;
+        
+        // Recalculate validation score with AI analysis feedback
+        const { score: updatedScore, factors: updatedFactors } = calculateValidationScore(rep, currentDb.reports);
+        rep.validationScore = updatedScore;
+        rep.validationFactors = updatedFactors;
+        
+        if (updatedScore >= 75) {
+          rep.status = ReportStatus.VERIFIED;
+        } else if (updatedScore >= 40) {
+          rep.status = ReportStatus.IN_VALIDATION;
+        }
+
         if (analysis.suggestedPriority === "CRITICO" && analysis.confidence > 75) {
           rep.severity = "CRITICO";
         }
         currentDb.logs.unshift({
           timestamp: new Date().toISOString(),
-          action: `Análisis de IA Real (Gemini-3.5-flash) completado para reporte ${id}`,
+          action: `Análisis de IA Real (Gemini-3.5-flash) completado para reporte ${id}. Confianza recalibrada: ${updatedScore}%.`,
           author: "Gemini AI"
         });
         writeDb(currentDb);
@@ -523,12 +631,23 @@ async function startServer() {
 
     report.upvotes += 1;
     
+    // Recalculate validation score and reactive status mapping
+    const { score: updatedScore, factors: updatedFactors } = calculateValidationScore(report, db.reports);
+    report.validationScore = updatedScore;
+    report.validationFactors = updatedFactors;
+    
+    if (updatedScore >= 75) {
+      report.status = ReportStatus.VERIFIED;
+    } else if (updatedScore >= 40) {
+      report.status = ReportStatus.IN_VALIDATION;
+    }
+
     // Give community contribution points to user
     db.gamification.points += 5;
 
     db.logs.unshift({
       timestamp: new Date().toISOString(),
-      action: `Confirmación vecinal añadida al reporte ${id} (Total: ${report.upvotes})`,
+      action: `Confirmación vecinal añadida al reporte ${id} (Confianza: ${updatedScore}%).`,
       author: "Comunidad Vecinal"
     });
 
@@ -667,6 +786,68 @@ async function startServer() {
 
     writeDb(db);
     res.json({ success: true, post: newPost });
+  });
+
+  // Explicitly trigger Multi-factor Auto Validation
+  app.post("/api/reports/:id/auto-validate", (req, res) => {
+    const { id } = req.params;
+    const db = readDb();
+    const reportIndex = db.reports.findIndex(r => r.id === id);
+
+    if (reportIndex === -1) {
+      return res.status(404).json({ error: "Reporte no encontrado" });
+    }
+
+    const report = db.reports[reportIndex];
+    const { score, factors } = calculateValidationScore(report, db.reports);
+    
+    report.validationScore = score;
+    report.validationFactors = factors;
+
+    if (score >= 75) {
+      report.status = ReportStatus.VERIFIED;
+      report.validationNotes = `Verificado de manera automática por el sistema de análisis multicriterio de Urban Alert con un índice de confianza del ${score}%. Ubicación GPS correcta y correspondencia de IA validada.`;
+    } else if (score >= 40) {
+      report.status = ReportStatus.IN_VALIDATION;
+      report.validationNotes = `En validación institucional. El reporte cuenta con nivel intermedio de confianza (${score}%). En espera de validación de campo de Defensa Civil.`;
+    } else {
+      report.status = ReportStatus.PENDING;
+      report.validationNotes = `Bajo nivel de confianza (${score}%). Mantenido en pendiente para evaluación rigurosa.`;
+    }
+
+    db.logs.unshift({
+      timestamp: new Date().toISOString(),
+      action: `Autoevaluación multicapa completada para reporte ${id}. Confianza: ${score}%, Estado: ${report.status}`,
+      author: "Validation Engine"
+    });
+
+    writeDb(db);
+    res.json({ success: true, report });
+  });
+
+  // Update user profile / registration
+  app.post("/api/user/profile", (req, res) => {
+    const { name, phone, dni } = req.body;
+    if (!name || !phone || !dni) {
+      return res.status(400).json({ error: "Nombre completo, teléfono y DNI son campos obligatorios" });
+    }
+    const db = readDb();
+    db.gamification.name = name;
+    db.gamification.phone = phone;
+    db.gamification.dni = dni;
+    db.gamification.isRegistered = true;
+    
+    // Grant bonus points for complete profile registration
+    db.gamification.points += 50;
+
+    db.logs.unshift({
+      timestamp: new Date().toISOString(),
+      action: `Perfil de usuario registrado/actualizado: ${name} (DNI: ${dni})`,
+      author: "Sistema de Registro"
+    });
+
+    writeDb(db);
+    res.json({ success: true, gamification: db.gamification });
   });
 
   // Trigger simulated weather change (e.g. increase rain/risk)

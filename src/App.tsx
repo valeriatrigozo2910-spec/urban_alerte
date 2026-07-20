@@ -46,7 +46,9 @@ import {
   Check,
   Home,
   MessageSquare,
-  BookOpen
+  BookOpen,
+  User,
+  Phone
 } from "lucide-react";
 
 import {
@@ -64,6 +66,7 @@ import {
 } from "./types.js";
 
 import { initialDb } from "./fallbackDb";
+import { SmartGISMap } from "./components/SmartGISMap";
 
 export default function App() {
   // --- DATABASE STATE ---
@@ -83,9 +86,15 @@ export default function App() {
 
   // --- MOBILE SIMULATOR PREFERENCES & STATES ---
   const [mobileScreen, setMobileScreen] = useState<
-    "onboarding" | "inicio" | "mapa" | "alertas" | "alerta_detalle" | "reportar" | "foro" | "perfil" | "mas"
+    "onboarding" | "registro" | "inicio" | "mapa" | "alertas" | "alerta_detalle" | "reportar" | "foro" | "perfil" | "mas"
   >("onboarding");
   const [onboardingStep, setOnboardingStep] = useState(1);
+
+  // User Registration State
+  const [registerName, setRegisterName] = useState("");
+  const [registerPhone, setRegisterPhone] = useState("");
+  const [registerDni, setRegisterDni] = useState("");
+  const [isRegistering, setIsRegistering] = useState(false);
   const [dashboardTab, setDashboardTab] = useState<"control" | "pitch">("control");
   const [apiSuccessMsg, setApiSuccessMsg] = useState<string | null>(null);
 
@@ -101,6 +110,8 @@ export default function App() {
 
   // Onboarding 3D circular map interaction tooltip
   const [selectedPlateSector, setSelectedPlateSector] = useState<"ROJO" | "AMARILLO" | "VERDE" | null>(null);
+  const [welcomeTab, setWelcomeTab] = useState<"map" | "semaphore">("map");
+  const [ripples, setRipples] = useState<{ x: number; y: number; id: number }[]>([]);
 
   // Weather triggers and simulations
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -236,6 +247,71 @@ export default function App() {
     saveLocalDb(initialDb);
     setDb(initialDb);
     triggerSuccessMsg("Base de datos local restablecida con éxito");
+  };
+
+  // Register or update user profile details with backend
+  const handleRegisterUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!registerName.trim() || !registerPhone.trim() || !registerDni.trim()) {
+      alert("Por favor complete todos los campos obligatorios");
+      return;
+    }
+
+    if (registerDni.length !== 8) {
+      alert("El DNI debe tener exactamente 8 dígitos");
+      return;
+    }
+
+    try {
+      setIsRegistering(true);
+      const res = await fetch("/api/user/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: registerName,
+          phone: registerPhone,
+          dni: registerDni
+        })
+      });
+
+      if (res.ok) {
+        triggerSuccessMsg("¡Identidad Ciudadana vinculada exitosamente! +50 Puntos de Defensa Civil.");
+        setMobileScreen("inicio");
+        fetchDbState();
+        return;
+      }
+    } catch (err) {
+      console.warn("Falla de registro en servidor, aplicando localmente:", err);
+    } finally {
+      setIsRegistering(false);
+    }
+
+    // Local state fallback:
+    if (db) {
+      const updatedDb = {
+        ...db,
+        gamification: {
+          ...db.gamification,
+          name: registerName,
+          phone: registerPhone,
+          dni: registerDni,
+          isRegistered: true,
+          points: db.gamification.points + (db.gamification.isRegistered ? 0 : 50)
+        },
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            action: `Perfil del ciudadano registrado localmente: ${registerName}`,
+            author: "Sistema Local"
+          },
+          ...db.logs
+        ]
+      };
+      saveLocalDb(updatedDb);
+      setDb(updatedDb);
+      triggerSuccessMsg("¡Perfil guardado localmente! +50 Puntos.");
+      setMobileScreen("inicio");
+    }
   };
 
   // Submit report from citizen app
@@ -974,163 +1050,411 @@ export default function App() {
             {/* 1. ONBOARDING SCREEN (Image 1 Mockup) */}
             {mobileScreen === "onboarding" && (
               <div className="flex-1 flex flex-col justify-between relative text-center overflow-hidden">
-                {/* Mirador Mano de Dios/Abrazo de la Madre as the background */}
+                {/* Plaza de Armas professional aerial photo as the background */}
                 <div className="absolute inset-0 z-0">
                   <img 
-                    src="/src/assets/images/tarapoto_mano_de_dios_1784008968144.jpg" 
-                    alt="Mirador de Tarapoto" 
-                    className="w-full h-full object-cover" 
+                    src="/src/assets/images/tarapoto_plaza_view_1784006747072.jpg" 
+                    alt="Plaza de Armas Tarapoto" 
+                    className="w-full h-full object-cover transition-transform duration-[10000ms] scale-110 hover:scale-100" 
                     referrerPolicy="no-referrer"
                   />
-                  {/* High-contrast gradient overlay for a rich, vivid, professional look */}
-                  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-900/40 to-slate-950/85 backdrop-blur-[0.5px]"></div>
+                  {/* Premium high-contrast dark overlay with top and bottom cinematic gradients */}
+                  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/85 via-slate-900/55 to-slate-950/90 backdrop-blur-[0.5px]"></div>
                 </div>
                 
                 {/* Content relative wrapper */}
                 <div className="relative z-10 p-5 flex-1 flex flex-col justify-between">
                 
                 {/* Logo & Header */}
-                <div className="mt-4">
-                  {/* Styled Green Shield Logo matching mock */}
-                  <div className="w-16 h-20 mx-auto relative flex items-center justify-center">
-                    {/* SVG Shield with buildings and tree */}
-                    <svg viewBox="0 0 100 120" className="w-full h-full text-emerald-500 drop-shadow-[0_4px_12px_rgba(16,185,129,0.3)]">
+                <div className="mt-2.5">
+                  {/* Premium Modern SVG Logo (Protection, City, Nature, Technology) */}
+                  <div className="w-16 h-16 mx-auto relative flex items-center justify-center bg-slate-950/60 p-2.5 rounded-2xl border border-white/10 backdrop-blur-md shadow-xl">
+                    <svg viewBox="0 0 100 100" className="w-full h-full text-emerald-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.5)]">
+                      {/* Protection: High-tech Outer Shield */}
                       <path
-                        d="M10,10 L50,0 L90,10 L90,60 C90,85 50,115 50,115 C50,115 10,85 10,60 Z"
-                        fill="#065f46"
-                        stroke="#10b981"
+                        d="M10,25 L50,10 L90,25 L90,60 C90,80 50,95 50,95 C50,95 10,80 10,60 Z"
+                        fill="none"
+                        stroke="currentColor"
                         strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
-                      {/* Buildings inside SVG */}
-                      <rect x="25" y="45" width="12" height="30" fill="#ffffff" />
-                      <rect x="40" y="35" width="15" height="40" fill="#f1f5f9" />
-                      <circle cx="31" cy="52" r="1.5" fill="#0f172a" />
-                      <circle cx="31" cy="58" r="1.5" fill="#0f172a" />
-                      <circle cx="47" cy="45" r="1.5" fill="#0f172a" />
-                      <circle cx="47" cy="52" r="1.5" fill="#0f172a" />
-                      {/* Tree inside SVG */}
-                      <path d="M68,55 L68,75 L62,75 L62,55 Z" fill="#ffffff" />
-                      <circle cx="65" cy="48" r="12" fill="#10b981" />
+                      {/* City skyline silhouette */}
+                      <path
+                        d="M30,70 L30,55 L42,55 L42,45 L58,45 L58,58 L70,58 L70,70 Z"
+                        fill="currentColor"
+                        fillOpacity="0.2"
+                      />
+                      {/* Nature: Stylized organic Leaf right in the center */}
+                      <path
+                        d="M50,30 C62,38 65,58 50,75 C35,58 38,38 50,30 Z"
+                        fill="#10B981"
+                        fillOpacity="0.85"
+                      />
+                      {/* Tech: Neural glow points and connections */}
+                      <line x1="50" y1="30" x2="50" y2="75" stroke="#ffffff" strokeWidth="1.5" strokeDasharray="3,3" />
+                      <circle cx="50" cy="30" r="3.5" fill="#ffffff" className="animate-ping" />
+                      <circle cx="50" cy="52" r="2.5" fill="#ffffff" />
+                      <circle cx="50" cy="75" r="3.5" fill="#ffffff" />
                     </svg>
                   </div>
 
-                  <h2 className="text-2xl font-black text-white tracking-tight mt-3 drop-shadow-md">
-                    URBAN<br/>
-                    <span className="text-emerald-400 font-extrabold tracking-widest text-3xl">ALERT</span>
+                  <h2 className="text-xl font-black text-white tracking-tight mt-2.5 drop-shadow-md">
+                    URBAN <span className="text-emerald-400 font-extrabold">ALERT</span>
                   </h2>
 
-                  {/* Lines framed Subtitle */}
-                  <div className="flex items-center justify-center gap-2 mt-2">
-                    <span className="w-6 h-px bg-white/20"></span>
-                    <p className="text-[10px] text-emerald-400 font-extrabold uppercase tracking-widest drop-shadow">
-                      Sistema inteligente de prevención urbana
-                    </p>
-                    <span className="w-6 h-px bg-white/20"></span>
-                  </div>
-                </div>
-
-                {/* 3D CIRCULAR MAP INTERACTIVE GRAPHIC (Matching Onboarding Map in Image 1) */}
-                <div className="my-3 py-1 relative">
-                  <p className="text-[10px] text-white/90 mb-2 uppercase tracking-widest font-black drop-shadow">
-                    Toca las zonas de riesgo del semáforo
+                  <p className="text-[10px] text-slate-300 font-black uppercase tracking-wider mt-0.5">
+                    Sistema Inteligente de Prevención Urbana
                   </p>
                   
-                  {/* Premium 3D Circular Badge from AI-generator with hotspots */}
-                  <div className="w-56 h-56 mx-auto relative flex items-center justify-center">
-                    <img 
-                      src="/src/assets/images/tarapoto_3d_semaphore_1784007298876.jpg" 
-                      alt="Semáforo 3D" 
-                      className="w-44 h-44 rounded-full object-cover shadow-[0_15px_30px_rgba(0,0,0,0.5)] border-2 border-white/40 hover:scale-105 transition-transform duration-300"
-                    />
-                    
-                    {/* Floating Hotspot: RED (Top Left) */}
-                    <button
-                      onClick={() => setSelectedPlateSector("ROJO")}
-                      className="absolute top-[18%] left-[22%] w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-white flex items-center justify-center shadow-lg transition-all animate-bounce"
-                      title="Alto Riesgo"
-                    >
-                      <span className="text-white font-black text-sm drop-shadow-md">!</span>
-                    </button>
+                  <p className="text-[9.5px] text-emerald-400 font-medium italic mt-1 bg-emerald-950/45 px-3 py-1 rounded-full border border-emerald-500/10 w-max mx-auto backdrop-blur-sm">
+                    "Protegiendo ciudades antes del desastre."
+                  </p>
+                </div>
 
-                    {/* Floating Hotspot: YELLOW (Top Right) */}
-                    <button
-                      onClick={() => setSelectedPlateSector("AMARILLO")}
-                      className="absolute top-[28%] right-[12%] w-9 h-9 rounded-full bg-amber-500 hover:bg-amber-400 border-2 border-white flex items-center justify-center shadow-lg transition-all"
-                      title="Monitoreo"
-                    >
-                      <span className="text-white font-black text-sm drop-shadow-md">+</span>
-                    </button>
+                {/* TABS SELECTOR FOR 3D MAP OR PREMIUM SEMAPHORE */}
+                <div className="my-2 bg-slate-950/60 backdrop-blur-md p-1 rounded-xl border border-white/10 flex gap-1 w-max mx-auto shadow-lg">
+                  <button
+                    onClick={() => {
+                      setWelcomeTab("map");
+                      setSelectedPlateSector(null);
+                    }}
+                    className={`px-3 py-1 text-[8.5px] font-black rounded-lg transition-all uppercase tracking-wider ${
+                      welcomeTab === "map" ? "bg-[#2E7D32] text-white shadow" : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    Mapa 3D
+                  </button>
+                  <button
+                    onClick={() => {
+                      setWelcomeTab("semaphore");
+                      setSelectedPlateSector(null);
+                    }}
+                    className={`px-3 py-1 text-[8.5px] font-black rounded-lg transition-all uppercase tracking-wider ${
+                      welcomeTab === "semaphore" ? "bg-[#2E7D32] text-white shadow" : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    Semáforo Glossy
+                  </button>
+                </div>
 
-                    {/* Floating Hotspot: GREEN (Bottom Center) */}
-                    <button
-                      onClick={() => setSelectedPlateSector("VERDE")}
-                      className="absolute bottom-[16%] left-[43%] w-9 h-9 rounded-full bg-emerald-500 hover:bg-emerald-450 border-2 border-white flex items-center justify-center shadow-lg transition-all"
-                      title="Zona Segura"
-                    >
-                      <span className="text-white font-black text-xs drop-shadow-md">✓</span>
-                    </button>
+                {/* TAB CONTENT CONTAINER */}
+                <div className="flex-1 flex flex-col justify-center min-h-[200px]">
+                  
+                  {/* TAB 1: 3D ISOMETRIC MAP */}
+                  {welcomeTab === "map" && (
+                    <div className="w-full h-[190px] relative flex items-center justify-center overflow-hidden">
+                      {/* 3D Isometric Map Stage */}
+                      <div 
+                        className="w-[210px] h-[150px] relative transition-transform duration-700 ease-out cursor-pointer hover:scale-[1.05]"
+                        style={{
+                          transform: "rotateX(55deg) rotateZ(-30deg)",
+                          transformStyle: "preserve-3d"
+                        }}
+                      >
+                        {/* Shadow Base */}
+                        <div className="absolute inset-0 bg-black/30 rounded-2xl blur-md translate-z-[-20px] translate-y-3"></div>
 
-                    {/* Floating Tooltip Indicator */}
-                    {selectedPlateSector && (
-                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-950/95 backdrop-blur-md border border-slate-700 p-3 rounded-2xl max-w-[200px] shadow-[0_20px_40px_rgba(0,0,0,0.6)] text-left z-20 animate-in fade-in zoom-in-95 duration-150">
-                        <button onClick={() => setSelectedPlateSector(null)} className="absolute top-1.5 right-1.5 text-slate-400 hover:text-slate-200">
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                        {selectedPlateSector === "ROJO" && (
-                          <div>
-                            <span className="text-[9px] bg-rose-950/80 text-rose-400 px-2 py-0.5 rounded-md font-black border border-rose-500/30 flex items-center gap-1 w-max">
-                              <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                              <span>ALTO RIESGO</span>
-                            </span>
-                            <p className="text-[10px] text-slate-200 mt-1.5 leading-snug">Laderas vulnerables propensas a deslizamientos por lluvias acumuladas.</p>
+                        {/* Primary Base Map layer (using Tarapoto Vector map) */}
+                        <div 
+                          className="absolute inset-0 bg-[#E8F5E9]/90 border border-[#81C784]/60 rounded-xl overflow-hidden shadow-2xl flex flex-col justify-between"
+                          style={{ 
+                            transform: "translateZ(0px)",
+                            boxShadow: "0 0 20px rgba(46, 125, 50, 0.15)",
+                            backgroundImage: 'linear-gradient(rgba(232, 245, 233, 0.4), rgba(232, 245, 233, 0.45)), url("/src/assets/images/tarapoto_vector_map_1784007316631.jpg")',
+                            backgroundSize: "cover"
+                          }}
+                        >
+                          {/* SVG overlay for rivers, roads and hills inside map */}
+                          <svg className="absolute inset-0 w-full h-full text-sky-400" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            {/* Blue River Cumbaza */}
+                            <path d="M -10,30 Q 30,55 60,65 T 110,80" fill="none" stroke="#29b6f6" strokeWidth="5" className="opacity-90 shadow-lg" />
+                            {/* Key road networks */}
+                            <path d="M 40,-10 L 40,110" fill="none" stroke="#ffffff" strokeWidth="1.5" className="opacity-70" />
+                            <path d="M -10,50 L 110,50" fill="none" stroke="#ffffff" strokeWidth="1.5" className="opacity-70" />
+                          </svg>
+
+                          {/* Transparent Risk Zones */}
+                          {/* Red High Risk Zone: Laderas */}
+                          <div 
+                            className="absolute w-12 h-10 bg-red-500/40 rounded-full blur-sm top-4 right-6 border border-red-500/70 cursor-pointer flex items-center justify-center hover:bg-red-500/60 transition-colors"
+                            style={{ transform: "translateZ(2px)" }}
+                            title="Sector de Alto Riesgo"
+                          >
+                            <div className="w-2 h-2 bg-red-600 rounded-full animate-ping"></div>
                           </div>
-                        )}
-                        {selectedPlateSector === "AMARILLO" && (
-                          <div>
-                            <span className="text-[9px] bg-amber-950/80 text-amber-400 px-2 py-0.5 rounded-md font-black border border-amber-500/30 flex items-center gap-1 w-max">
-                              <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <span>MONITOREO</span>
-                            </span>
-                            <p className="text-[10px] text-slate-200 mt-1.5 leading-snug">Faja marginal del Río Cumbaza bajo control preventivo de crecidas.</p>
+
+                          {/* Yellow Medium Risk Zone: Margins */}
+                          <div 
+                            className="absolute w-10 h-10 bg-amber-500/40 rounded-full blur-sm bottom-10 left-6 border border-amber-500/70 cursor-pointer flex items-center justify-center hover:bg-amber-500/60 transition-colors"
+                            style={{ transform: "translateZ(2px)" }}
+                          >
+                            <div className="w-2 h-2 bg-amber-600 rounded-full animate-pulse"></div>
                           </div>
-                        )}
-                        {selectedPlateSector === "VERDE" && (
-                          <div>
-                            <span className="text-[9px] bg-emerald-950/80 text-emerald-400 px-2 py-0.5 rounded-md font-black border border-emerald-500/30 flex items-center gap-1 w-max">
-                              <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span>ZONA SEGURA</span>
-                            </span>
-                            <p className="text-[10px] text-slate-200 mt-1.5 leading-snug">Sectores planos estables aptos para evacuación y asistencia.</p>
+
+                          {/* Green Safe Zone: Center */}
+                          <div 
+                            className="absolute w-14 h-12 bg-emerald-500/40 rounded-full blur-sm top-12 left-10 border border-emerald-500/70 cursor-pointer flex items-center justify-center"
+                            style={{ transform: "translateZ(1px)" }}
+                          ></div>
+                        </div>
+
+                        {/* 3D Relief elevation rings / grids (layered map feeling) */}
+                        <div 
+                          className="absolute inset-0 border border-emerald-300/40 rounded-xl pointer-events-none"
+                          style={{ transform: "translateZ(12px)", background: "linear-gradient(to bottom right, rgba(255,255,255,0.05), rgba(255,255,255,0))" }}
+                        ></div>
+                        
+                        {/* 3D Building models (small isometric blocks) */}
+                        {/* Building 1 (Hospital/Refugio) */}
+                        <div 
+                          className="absolute w-4 h-4 bg-white/95 border-b-2 border-r-2 border-emerald-700/30 shadow-md top-[42%] left-[45%]"
+                          style={{ 
+                            transform: "translateZ(10px)",
+                            transformStyle: "preserve-3d"
+                          }}
+                        >
+                          {/* Building front face elevation block */}
+                          <div className="absolute inset-0 bg-emerald-100/95 border-t border-emerald-400" style={{ transform: "rotateY(-90deg) translateZ(2px)" }}></div>
+                          <div className="absolute inset-0 bg-white border-l border-emerald-400" style={{ transform: "rotateX(90deg) translateZ(2px)" }}></div>
+                        </div>
+
+                        {/* Building 2 */}
+                        <div 
+                          className="absolute w-3 h-5 bg-slate-100 border-b-2 border-r-2 border-slate-400/20 shadow-sm bottom-[30%] right-[35%]"
+                          style={{ 
+                            transform: "translateZ(14px)",
+                            transformStyle: "preserve-3d"
+                          }}
+                        >
+                          <div className="absolute inset-0 bg-slate-200" style={{ transform: "rotateY(-90deg) translateZ(1.5px)" }}></div>
+                        </div>
+
+                        {/* Building 3 */}
+                        <div 
+                          className="absolute w-3 h-3 bg-slate-200 border-b border-r border-slate-300 shadow-sm top-[20%] left-[25%]"
+                          style={{ 
+                            transform: "translateZ(8px)",
+                            transformStyle: "preserve-3d"
+                          }}
+                        ></div>
+
+                        {/* 3D Floating Primary Pin with a green protection shield */}
+                        <div 
+                          className="absolute top-[15%] right-[22%] w-7 h-7 flex items-center justify-center animate-bounce duration-1000"
+                          style={{ 
+                            transform: "translateZ(26px) rotateX(-55deg) rotateY(30deg)",
+                            transformStyle: "preserve-3d"
+                          }}
+                        >
+                          <div className="relative flex flex-col items-center">
+                            {/* Glowing bottom indicator */}
+                            <div className="absolute w-2.5 h-1 bg-emerald-500 rounded-full blur-xs top-7 opacity-60"></div>
+                            {/* Elegant 3D floating shield */}
+                            <div className="p-1 bg-[#2E7D32] text-white rounded-full border-2 border-white shadow-[0_4px_10px_rgba(46,125,50,0.5)]">
+                              <Shield className="w-3.5 h-3.5 text-white fill-white/20" />
+                            </div>
+                            {/* Triangle pointer */}
+                            <div className="w-1.5 h-1.5 bg-[#2E7D32] border-b border-r border-white rotate-45 -mt-0.5"></div>
                           </div>
-                        )}
+                        </div>
                       </div>
-                    )}
-                  </div>
 
-                  <h4 className="text-sm font-extrabold tracking-tight text-white mt-2.5 drop-shadow">
-                    Identifica riesgos. <span className="text-emerald-400">Actúa a tiempo.</span>
-                  </h4>
+                      {/* Flat explanation of the layers */}
+                      <div className="absolute bottom-1 right-2 left-2 flex justify-between text-[8px] font-bold text-white/70 bg-black/30 backdrop-blur-md px-2 py-1 rounded-lg border border-white/10">
+                        <span>🔵 Río Cumbaza</span>
+                        <span>🔴 Laderas Atumpampa</span>
+                        <span>🟢 Suelo Seguro</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 2: GLOSSY PREMIUM SEMAPHORE */}
+                  {welcomeTab === "semaphore" && (
+                    <div className="my-1 py-1.5 bg-black/25 backdrop-blur-md rounded-2xl border border-white/10 p-3 relative">
+                      {/* Hotspot Indicators / Semáforo Glow balls */}
+                      <div className="flex justify-around items-center gap-2 mb-2.5 mt-1">
+                        
+                        {/* RED BALL (Alto Riesgo) */}
+                        <button
+                          onClick={() => setSelectedPlateSector("ROJO")}
+                          className={`relative w-[44px] h-[44px] rounded-full flex flex-col items-center justify-center transition-all ${
+                            selectedPlateSector === "ROJO" ? "scale-110 shadow-[0_0_20px_#EF4444]" : "hover:scale-105"
+                          }`}
+                          style={{
+                            background: "radial-gradient(circle at 35% 35%, #ff8a80 0%, #e53935 50%, #b71c1c 100%)",
+                            boxShadow: "inset -4px -4px 8px rgba(0,0,0,0.5), inset 4px 4px 8px rgba(255,255,255,0.4), 0 4px 8px rgba(0,0,0,0.3)"
+                          }}
+                        >
+                          {/* Inner glossy highlight crescent */}
+                          <div className="absolute top-1 left-2 w-6 h-2.5 bg-white/45 rounded-full filter blur-[0.5px] rotate-[-15deg]"></div>
+                          {/* Pulsing glow if active */}
+                          {selectedPlateSector === "ROJO" && (
+                            <div className="absolute inset-0 rounded-full border-2 border-red-400 animate-ping opacity-75"></div>
+                          )}
+                          <span className="text-white font-black text-[9px] drop-shadow-lg tracking-tight mt-1">ALTO</span>
+                        </button>
+
+                        {/* AMBER BALL (Riesgo Medio) */}
+                        <button
+                          onClick={() => setSelectedPlateSector("AMARILLO")}
+                          className={`relative w-[44px] h-[44px] rounded-full flex flex-col items-center justify-center transition-all ${
+                            selectedPlateSector === "AMARILLO" ? "scale-110 shadow-[0_0_20px_#F59E0B]" : "hover:scale-105"
+                          }`}
+                          style={{
+                            background: "radial-gradient(circle at 35% 35%, #ffe082 0%, #f9a825 50%, #e65100 100%)",
+                            boxShadow: "inset -4px -4px 8px rgba(0,0,0,0.5), inset 4px 4px 8px rgba(255,255,255,0.4), 0 4px 8px rgba(0,0,0,0.3)"
+                          }}
+                        >
+                          {/* Inner glossy highlight */}
+                          <div className="absolute top-1 left-2 w-6 h-2.5 bg-white/45 rounded-full filter blur-[0.5px] rotate-[-15deg]"></div>
+                          {/* Pulsing glow if active */}
+                          {selectedPlateSector === "AMARILLO" && (
+                            <div className="absolute inset-0 rounded-full border-2 border-amber-400 animate-ping opacity-75"></div>
+                          )}
+                          <span className="text-slate-950 font-black text-[9px] drop-shadow-md tracking-tight mt-1">MEDIO</span>
+                        </button>
+
+                        {/* GREEN BALL (Riesgo Bajo) */}
+                        <button
+                          onClick={() => setSelectedPlateSector("VERDE")}
+                          className={`relative w-[44px] h-[44px] rounded-full flex flex-col items-center justify-center transition-all ${
+                            selectedPlateSector === "VERDE" ? "scale-110 shadow-[0_0_20px_#10B981]" : "hover:scale-105"
+                          }`}
+                          style={{
+                            background: "radial-gradient(circle at 35% 35%, #a5d6a7 0%, #43a047 50%, #1b5e20 100%)",
+                            boxShadow: "inset -4px -4px 8px rgba(0,0,0,0.5), inset 4px 4px 8px rgba(255,255,255,0.4), 0 4px 8px rgba(0,0,0,0.3)"
+                          }}
+                        >
+                          {/* Inner glossy highlight */}
+                          <div className="absolute top-1 left-2 w-6 h-2.5 bg-white/45 rounded-full filter blur-[0.5px] rotate-[-15deg]"></div>
+                          {/* Pulsing glow if active */}
+                          {selectedPlateSector === "VERDE" && (
+                            <div className="absolute inset-0 rounded-full border-2 border-emerald-400 animate-ping opacity-75"></div>
+                          )}
+                          <span className="text-white font-black text-[9px] drop-shadow-lg tracking-tight mt-1">BAJO</span>
+                        </button>
+
+                      </div>
+
+                      {/* Description Panels & Protocols according to Selected Sector */}
+                      {selectedPlateSector ? (
+                        <div className="bg-slate-950/90 border border-slate-700/60 p-2.5 rounded-xl text-left animate-in fade-in zoom-in-95 duration-200 relative">
+                          <button 
+                            onClick={() => setSelectedPlateSector(null)} 
+                            className="absolute top-2 right-2 text-slate-400 hover:text-white"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+
+                          {selectedPlateSector === "ROJO" && (
+                            <div className="text-[9px] leading-relaxed">
+                              <span className="text-[7.5px] font-black bg-red-950 border border-red-500/40 text-red-400 px-1.5 py-0.5 rounded uppercase tracking-wider block w-max">
+                                🚨 Riesgo Alto - Evacuación Inmediata
+                              </span>
+                              <h5 className="font-bold text-white mt-1">Sectores: Laderas de Atumpampa y Banda de Shilcayo</h5>
+                              <p className="text-slate-300">Suelo saturado con riesgo inminente de deslizamientos o huaicos.</p>
+                              <p className="text-red-300 mt-1 font-bold">
+                                <strong>Protocolo:</strong> Coge mochila de emergencia y evacúa preventivamente al Polideportivo Atumpampa.
+                              </p>
+                            </div>
+                          )}
+
+                          {selectedPlateSector === "AMARILLO" && (
+                            <div className="text-[9px] leading-relaxed">
+                              <span className="text-[7.5px] font-black bg-amber-950 border border-amber-500/40 text-amber-400 px-1.5 py-0.5 rounded uppercase tracking-wider block w-max">
+                                ⚠️ Riesgo Medio - Monitoreo Activo
+                              </span>
+                              <h5 className="font-bold text-white mt-1">Sectores: Faja Marginal Cumbaza y Quebrada Shango</h5>
+                              <p className="text-slate-300">Monitoreo constante de crecidas rápidas del caudal del río.</p>
+                              <p className="text-amber-300 mt-1 font-bold">
+                                <strong>Protocolo:</strong> Refuerza compuertas temporales y permanece atento a la sirena municipal.
+                              </p>
+                            </div>
+                          )}
+
+                          {selectedPlateSector === "VERDE" && (
+                            <div className="text-[9px] leading-relaxed">
+                              <span className="text-[7.5px] font-black bg-emerald-950 border border-emerald-500/40 text-emerald-400 px-1.5 py-0.5 rounded uppercase tracking-wider block w-max">
+                                ✅ Riesgo Bajo - Suelo Seguro
+                              </span>
+                              <h5 className="font-bold text-white mt-1">Sectores: Suchiche, Plaza de Armas, Morales Centro</h5>
+                              <p className="text-slate-300">Sectores planos estables libres de desastres de laderas y lodos.</p>
+                              <p className="text-emerald-300 mt-1 font-bold">
+                                <strong>Protocolo:</strong> Zona para recepción de heridos, acopio y soporte social continuo.
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[9.5px] text-slate-300 p-3 text-center border border-dashed border-white/15 rounded-xl leading-snug">
+                          👉 Toca las esferas brillantes del semáforo tridimensional para ver protocolos oficiales de Defensa Civil e INDECI.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                 </div>
 
                 {/* Onboarding buttons */}
-                <div className="space-y-3 pb-2">
+                <div className="space-y-2.5 pb-2">
+                  
+                  {/* Primary Button "Ingresar" with real click ripple feedback */}
                   <button
-                    onClick={() => setMobileScreen("inicio")}
-                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-2xl text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 active:scale-95"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = e.clientX - rect.left;
+                      const y = e.clientY - rect.top;
+                      const newRipple = { x, y, id: Date.now() };
+                      setRipples(prev => [...prev, newRipple]);
+                      
+                      setTimeout(() => {
+                        setRipples(prev => prev.filter(r => r.id !== newRipple.id));
+                      }, 600);
+
+                      setTimeout(() => {
+                        if (db?.gamification && !db.gamification.isRegistered) {
+                          setRegisterName(db.gamification.name || "");
+                          setRegisterPhone(db.gamification.phone || "");
+                          setRegisterDni(db.gamification.dni || "");
+                          setMobileScreen("registro");
+                        } else {
+                          setMobileScreen("inicio");
+                        }
+                      }, 300);
+                    }}
+                    className="w-full py-3 bg-[#2E7D32] hover:bg-[#43A047] text-white font-black rounded-2xl text-xs tracking-wider uppercase transition-all relative overflow-hidden flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 active:scale-95 duration-200"
                   >
-                    <Check className="w-4 h-4 text-white" />
+                    {/* Render active ripples */}
+                    {ripples.map(r => (
+                      <span
+                        key={r.id}
+                        className="absolute bg-white/40 rounded-full animate-ping pointer-events-none"
+                        style={{
+                          left: r.x - 20,
+                          top: r.y - 20,
+                          width: 40,
+                          height: 40,
+                          transform: 'scale(3)',
+                          opacity: 0,
+                          transition: 'transform 0.5s, opacity 0.5s'
+                        }}
+                      />
+                    ))}
+                    <CheckCircle className="w-4 h-4 text-white" />
                     <span>INGRESAR</span>
                   </button>
 
+                  {/* Secondary Outline Button "Explorar mapa de riesgos" */}
                   <button
                     onClick={() => {
                       setMobileScreen("mapa");
-                      triggerSuccessMsg("Ingresando directamente al visor satelital...");
+                      triggerSuccessMsg("Abriendo visor georreferenciado directo...");
                     }}
-                    className="w-full py-3 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-extrabold rounded-2xl text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-2 backdrop-blur-sm"
+                    className="w-full py-3 bg-white/5 hover:bg-white/15 text-white border border-white/30 font-extrabold rounded-2xl text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-2 backdrop-blur-sm shadow-sm active:scale-95 duration-200"
                   >
-                    <Map className="w-4 h-4" />
-                    <span>Ver zonas de riesgo</span>
+                    <Map className="w-4 h-4 text-emerald-400" />
+                    <span>Explorar mapa de riesgos</span>
                   </button>
                 </div>
 
@@ -1138,20 +1462,134 @@ export default function App() {
               </div>
             )}
 
+            {/* User Registration Form Screen */}
+            {mobileScreen === "registro" && (
+              <div className="p-4 flex-1 flex flex-col justify-between relative z-10 bg-slate-950 text-white min-h-full">
+                <div className="space-y-4">
+                  {/* Header */}
+                  <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+                    <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
+                    <div>
+                      <h3 className="text-xs font-black uppercase tracking-wider text-white">Registro de Ciudadano</h3>
+                      <p className="text-[9px] text-slate-400">Enlace oficial con Defensa Civil y Municipalidad</p>
+                    </div>
+                  </div>
+
+                  {/* Purpose Box */}
+                  <div className="bg-emerald-950/40 border border-emerald-500/20 p-3 rounded-xl text-[9px] text-emerald-200 leading-normal">
+                    <p className="font-bold mb-1">📢 VINCULACIÓN INSTITUCIONAL:</p>
+                    Para poder trabajar coordinadamente con la Municipalidad de Tarapoto y Defensa Civil, y registrar alertas con validez oficial, es obligatorio vincular tu cuenta con tus datos reales.
+                  </div>
+
+                  <form onSubmit={handleRegisterUser} className="space-y-3 mt-2">
+                    {/* Name Input */}
+                    <div className="space-y-1">
+                      <label className="text-[8.5px] font-bold uppercase tracking-wider text-slate-300 block">Nombre Completo</label>
+                      <div className="relative">
+                        <User className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          required
+                          value={registerName}
+                          onChange={(e) => setRegisterName(e.target.value)}
+                          placeholder="Ej: Manuel Alejandro Silva"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Phone Input */}
+                    <div className="space-y-1">
+                      <label className="text-[8.5px] font-bold uppercase tracking-wider text-slate-300 block">Número de Teléfono</label>
+                      <div className="relative">
+                        <Phone className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                        <input
+                          type="tel"
+                          required
+                          value={registerPhone}
+                          onChange={(e) => setRegisterPhone(e.target.value)}
+                          placeholder="Ej: 942222111"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* DNI Input */}
+                    <div className="space-y-1">
+                      <label className="text-[8.5px] font-bold uppercase tracking-wider text-slate-300 block">DNI (Documento Nacional de Identidad)</label>
+                      <div className="relative">
+                        <FileText className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          required
+                          maxLength={8}
+                          pattern="[0-9]{8}"
+                          value={registerDni}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/[^0-9]/g, "");
+                            setRegisterDni(val);
+                          }}
+                          placeholder="8 dígitos numéricos"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        disabled={isRegistering}
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white font-black rounded-xl text-[10px] tracking-wider uppercase transition-all shadow-md active:scale-95 flex items-center justify-center gap-2"
+                      >
+                        {isRegistering ? (
+                          <>
+                            <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                            <span>REGISTRANDO...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            <span>VINCULAR IDENTIDAD</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Back Button */}
+                <div className="mt-4 border-t border-white/10 pt-3">
+                  <button
+                    onClick={() => setMobileScreen("onboarding")}
+                    className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 font-bold rounded-xl text-[10px] uppercase transition-all text-center border border-white/10"
+                  >
+                    Volver a bienvenida
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 2. INICIO SCREEN (Image 2 - Left Screen Mockup: Georreferenced Semaphore Map) */}
             {mobileScreen === "inicio" && (
               <div className="p-3 flex-1 flex flex-col gap-3.5 relative z-10">
                 
-                {/* Simulator Header Section */}
+                {/* Simulator Header Section with Profile Avatar Trigger */}
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
                     <span className="text-xs font-black uppercase text-slate-900 tracking-wide">Urban Alert</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping"></span>
-                    <span className="text-[9px] text-slate-500 font-bold">Monitoreo Live</span>
-                  </div>
+                  
+                  <button
+                    onClick={() => setMobileScreen("perfil")}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 rounded-full border border-emerald-200 transition-all active:scale-95 shrink-0"
+                    title="Ver Mi Perfil / Gamificación"
+                  >
+                    <User className="w-3 h-3 text-emerald-700" />
+                    <span className="text-[8.5px] text-emerald-800 font-extrabold max-w-[65px] truncate">
+                      {db?.gamification.name ? db.gamification.name.split(" ")[0] : "Ciudadano"}
+                    </span>
+                  </button>
                 </div>
 
                 {/* Search query: ¿Mi zona es segura? (Consultation module) */}
@@ -1449,6 +1887,61 @@ export default function App() {
 
                 </div>
 
+                {/* Community Reports Subsection with Dynamic Multi-factor Auto Validation */}
+                <div className="text-left bg-slate-50 p-2.5 rounded-2xl border border-slate-200/60 shadow-inner">
+                  <h5 className="text-[9px] font-black uppercase text-slate-500 tracking-wider mb-2 flex items-center justify-between">
+                    <span>Alertas de la Comunidad</span>
+                    <span className="text-[8px] text-emerald-600 lowercase font-normal italic">offline-first live</span>
+                  </h5>
+                  <div className="space-y-2 overflow-y-auto max-h-[140px] pr-1">
+                    {db?.reports && db.reports.length > 0 ? (
+                      db.reports.map(rep => {
+                        const score = rep.validationScore ?? 50;
+                        const scoreColor = score >= 75 ? "text-emerald-700 bg-emerald-55 border-emerald-200" :
+                                           score >= 40 ? "text-amber-700 bg-amber-55 border-amber-200" : "text-rose-700 bg-rose-55 border-rose-250";
+                        
+                        return (
+                          <div key={rep.id} className="bg-white border border-slate-200/80 rounded-xl p-2 text-[9px] shadow-xs hover:border-slate-350 transition-all">
+                            <div className="flex justify-between items-start gap-1">
+                              <span className="font-extrabold text-slate-900 truncate max-w-[130px]" title={rep.locationName}>
+                                📍 {rep.locationName}
+                              </span>
+                              <span className={`text-[7.5px] font-black px-1 py-0.2 rounded border ${scoreColor}`}>
+                                {score}% Confianza
+                              </span>
+                            </div>
+                            <p className="text-slate-650 mt-1 line-clamp-2 leading-relaxed">{rep.description}</p>
+                            
+                            {/* Detailed Validation Factors micro metrics */}
+                            <div className="mt-1 flex flex-wrap gap-1 items-center text-[7px] text-slate-400">
+                              <span className={rep.validationFactors?.gps ? "text-emerald-600" : "text-slate-400"}>● GPS Valido</span>
+                              <span>•</span>
+                              <span className={rep.validationFactors?.proximity ? "text-emerald-600" : "text-slate-400"}>● Proximidad ({rep.validationFactors?.proximity ? "Sí" : "No"})</span>
+                              <span>•</span>
+                              <span>● Reputación ({rep.validationFactors?.reputation ?? 4}/5)</span>
+                            </div>
+
+                            <div className="flex justify-between items-center mt-2 pt-1.5 border-t border-slate-100">
+                              <span className="text-[7.5px] font-bold text-slate-500 bg-slate-100 px-1 rounded uppercase tracking-wide">
+                                {rep.status.replace(/_/g, " ")}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpvoteReport(rep.id)}
+                                className="flex items-center gap-0.5 text-emerald-700 hover:text-emerald-800 font-extrabold bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200 text-[8px] active:scale-95 duration-100"
+                              >
+                                👍 {rep.upvotes || 0} Confirmar
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[8.5px] text-slate-450 text-center py-2">No hay reportes de la comunidad aún.</p>
+                    )}
+                  </div>
+                </div>
+
                 {/* Lower banner: La prevención es tarea de todos (Image 2 Right) */}
                 <div className="mt-auto bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
                   <div className="flex gap-3 items-center">
@@ -1559,102 +2052,24 @@ export default function App() {
 
             {/* 5. MAPA TAB SCREEN (GPS details & services) */}
             {mobileScreen === "mapa" && (
-              <div className="p-3 flex-1 flex flex-col gap-3 relative z-10">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase text-slate-700 tracking-wider">Marcadores Georreferenciados</h4>
-                  <span className="text-[8px] bg-emerald-50 text-emerald-600 border border-emerald-100 px-1.5 py-0.5 rounded-full font-bold">GPS ACTIVO</span>
+              <div className="p-3.5 flex-1 flex flex-col gap-3.5 relative z-10 overflow-y-auto max-h-[580px]" id="visualizador-gis-screen">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5 shrink-0">
+                  <h4 className="text-xs font-black uppercase text-slate-800 tracking-wider">Visualizador GIS Profesional</h4>
+                  <span className="text-[8px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-full font-black tracking-wider uppercase animate-pulse">GPS ACTIVO ( offline-first )</span>
                 </div>
 
-                {/* Map simulator */}
-                <div 
-                  className="rounded-2xl border border-slate-200 p-1.5 h-64 relative overflow-hidden"
-                  style={{ 
-                    backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.05)), url("/src/assets/images/tarapoto_vector_map_1784007316631.jpg")', 
-                    backgroundSize: 'cover', 
-                    backgroundPosition: 'center' 
+                <SmartGISMap
+                  reports={db?.reports || []}
+                  riskZones={db?.riskZones || []}
+                  helperCenters={db?.helperCenters || []}
+                  onCreateReportClick={(lat, lng) => {
+                    setNewReportLocation(`Sector georreferenciado: Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`);
+                    setMobileScreen("reportar");
                   }}
-                >
-                  {/* Rivers / Quebradas Draw lines */}
-                  <svg className="absolute inset-0 w-full h-full text-indigo-500/20" preserveAspectRatio="none" viewBox="0 0 100 100">
-                    <path d="M 10 0 Q 30 40 50 70 T 90 100" fill="none" stroke="#38bdf8" strokeWidth="3.5" className="opacity-80" />
-                    <path d="M 0 30 Q 40 45 100 60" fill="none" stroke="#818cf8" strokeWidth="2.5" className="opacity-70" />
-                  </svg>
-
-                  {/* Red/Orange Risk zones shadows */}
-                  <div className="absolute w-24 h-24 bg-rose-500/30 rounded-full blur-xl top-8 left-16 animate-pulse"></div>
-                  <div className="absolute w-16 h-16 bg-amber-500/20 rounded-full blur-lg bottom-10 right-10"></div>
-
-                  {/* Active report indicators */}
-                  {db?.reports.map(rep => (
-                    <button
-                      key={rep.id}
-                      onClick={() => setSelectedMapItem({ id: rep.id, type: "REPORT", name: rep.locationName, detail: rep.description, level: rep.severity })}
-                      className="absolute p-1 bg-rose-600 hover:bg-rose-500 rounded-full border-2 border-white text-white shadow-lg transition-transform hover:scale-125 z-10"
-                      style={{
-                        top: `${Math.min(85, Math.max(15, ((rep.latitude + 6.50) * 1200) % 100))}%`,
-                        left: `${Math.min(85, Math.max(15, ((rep.longitude + 76.39) * 1200) % 100))}%`
-                      }}
-                      title={rep.locationName}
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-white" />
-                    </button>
-                  ))}
-
-                  {/* Refugio markers */}
-                  {db?.helperCenters.map(hc => (
-                    <button
-                      key={hc.id}
-                      onClick={() => setSelectedMapItem({ id: hc.id, type: "CENTER", name: hc.name, detail: `${hc.address} - Telf: ${hc.phone}`, level: hc.type })}
-                      className="absolute p-1 bg-indigo-600 hover:bg-indigo-500 rounded-full border border-white text-white shadow-md transition-transform hover:scale-125 z-10"
-                      style={{
-                        top: `${Math.min(85, Math.max(15, ((hc.latitude + 6.50) * 1200) % 100))}%`,
-                        left: `${Math.min(85, Math.max(15, ((hc.longitude + 76.39) * 1200) % 100))}%`
-                      }}
-                      title={hc.name}
-                    >
-                      <CheckCircle className="w-3.5 h-3.5 text-white" />
-                    </button>
-                  ))}
-                </div>
-
-                {/* Item Details */}
-                {selectedMapItem ? (
-                  <div className="bg-white p-3 rounded-xl border border-emerald-200 shadow-md relative text-[10px]">
-                    <button onClick={() => setSelectedMapItem(null)} className="absolute top-1.5 right-1.5 text-slate-400 hover:text-slate-700">
-                      <X className="w-3 h-3" />
-                    </button>
-                    <span className="text-[8px] font-black uppercase text-emerald-700 tracking-wider">Detalles del mapa</span>
-                    <h5 className="font-bold text-slate-900 mt-0.5 leading-tight">{selectedMapItem.name}</h5>
-                    <p className="text-slate-600 mt-1 leading-snug">{selectedMapItem.detail}</p>
-                    {selectedMapItem.level && (
-                      <span className="inline-block mt-1 text-[7.5px] font-black px-1.5 py-0.5 bg-rose-50 text-rose-600 border border-rose-100 rounded-full">
-                        {selectedMapItem.level}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 text-center text-[10px] text-slate-500 shadow-sm">
-                    Toca los pines de laderas o refugios en el mapa para ver la ubicación exacta y centro de evacuación asignado.
-                  </div>
-                )}
-
-                {/* Emergency centers */}
-                <div>
-                  <h5 className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Refugios y Ambulancias</h5>
-                  <div className="space-y-1.5">
-                    {db?.helperCenters.slice(0, 3).map(hc => (
-                      <div key={hc.id} className="flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-200 text-[10px] shadow-sm">
-                        <div>
-                          <span className="font-bold text-slate-900 block leading-tight">{hc.name}</span>
-                          <span className="text-[8.5px] text-slate-500">{hc.address}</span>
-                        </div>
-                        <a href={`tel:${hc.phone}`} className="px-2.5 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded font-black text-[8.5px] hover:bg-emerald-100 transition-colors">
-                          Llamar
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                  onSuccessMsg={(msg) => {
+                    setApiSuccessMsg(msg);
+                  }}
+                />
               </div>
             )}
 
@@ -1825,13 +2240,41 @@ export default function App() {
 
             {/* 8. PERFIL & GAMIFICATION */}
             {mobileScreen === "perfil" && (
-              <div className="p-3.5 flex-1 flex flex-col gap-3.5 relative z-10 text-center bg-white text-slate-800">
+              <div className="p-3.5 flex-1 flex flex-col gap-3.5 relative z-10 text-center bg-white text-slate-800 overflow-y-auto max-h-[480px]">
                 <div className="py-2">
                   <div className="w-14 h-14 bg-gradient-to-tr from-emerald-500 to-indigo-500 rounded-full mx-auto flex items-center justify-center text-white font-black text-lg shadow-xl shadow-emerald-500/25 border-2 border-white">
-                    VT
+                    {db?.gamification.name ? db.gamification.name.split(" ").map((n: string) => n[0]).join("").substring(0, 2).toUpperCase() : "CI"}
                   </div>
-                  <h4 className="text-sm font-black text-slate-900 mt-2">Valeria Trigozo</h4>
-                  <p className="text-[10px] text-emerald-700 font-extrabold uppercase tracking-widest mt-0.5">Defensora Ciudadana Tarapoto</p>
+                  <h4 className="text-sm font-black text-slate-900 mt-2">{db?.gamification.name || "Ciudadano Anónimo"}</h4>
+                  <p className="text-[10px] text-emerald-700 font-extrabold uppercase tracking-widest mt-0.5">Defensor Ciudadano Tarapoto</p>
+                </div>
+
+                {/* Profile Details Block with Phone & DNI */}
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-left text-[10px] space-y-1.5 shadow-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-450 font-bold">Teléfono:</span>
+                    <span className="text-slate-800 font-extrabold">{db?.gamification.phone || "+51 900 000 000"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-450 font-bold">DNI de Ciudadano:</span>
+                    <span className="text-slate-800 font-extrabold font-mono">{db?.gamification.dni || "No enlazado"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-450 font-bold">Estado:</span>
+                    <span className="text-emerald-600 font-black">✓ Vinculado con Defensa Civil</span>
+                  </div>
+                  
+                  <button
+                    onClick={() => {
+                      setRegisterName(db?.gamification.name || "");
+                      setRegisterPhone(db?.gamification.phone || "");
+                      setRegisterDni(db?.gamification.dni || "");
+                      setMobileScreen("registro");
+                    }}
+                    className="w-full mt-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black rounded-lg text-[9px] uppercase tracking-wider transition-all"
+                  >
+                    ✏️ Editar Perfil / Identidad
+                  </button>
                 </div>
 
                 {/* Stats */}
@@ -2031,6 +2474,61 @@ export default function App() {
                           </span>
                         </div>
 
+                        {/* MULTI-FACTOR AUTOMATIC VALIDATION METRIC */}
+                        <div className="my-3 p-3 bg-white border border-slate-200 rounded-xl text-[10px] shadow-xs">
+                          <div className="flex justify-between items-center mb-1.5">
+                            <span className="font-extrabold text-slate-700 uppercase tracking-wider text-[8.5px] flex items-center gap-1">
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Índice Multicapa de Confianza de Alerta</span>
+                            </span>
+                            <span className={`font-black px-2 py-0.5 rounded text-[8px] border ${
+                              (report.validationScore ?? 50) >= 75 ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                              (report.validationScore ?? 50) >= 40 ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-rose-50 text-rose-700 border-rose-200"
+                            }`}>
+                              {report.validationScore ?? 50}% Confianza (autovalidación)
+                            </span>
+                          </div>
+                          
+                          {/* Progress bar */}
+                          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mb-2.5 shadow-inner">
+                            <div 
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                (report.validationScore ?? 50) >= 75 ? "bg-emerald-500" :
+                                (report.validationScore ?? 50) >= 40 ? "bg-amber-500" : "bg-rose-500"
+                              }`}
+                              style={{ width: `${report.validationScore ?? 50}%` }}
+                            ></div>
+                          </div>
+
+                          {/* Individual Criteria Indicators */}
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[8.5px] font-bold text-slate-500">
+                            <div className="flex items-center gap-1 bg-slate-50 px-1.5 py-1 rounded border border-slate-150">
+                              <span className={((report.validationFactors?.gps ? "text-emerald-500" : "text-slate-300") + " font-black text-[10px]")}>
+                                {report.validationFactors?.gps ? "✓" : "✗"}
+                              </span>
+                              <span className={report.validationFactors?.gps ? "text-slate-800" : "text-slate-400"}>GPS Tarapoto</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-slate-50 px-1.5 py-1 rounded border border-slate-150">
+                              <span className={((report.validationFactors?.proximity ? "text-emerald-500" : "text-slate-300") + " font-black text-[10px]")}>
+                                {report.validationFactors?.proximity ? "✓" : "✗"}
+                              </span>
+                              <span className={report.validationFactors?.proximity ? "text-slate-800" : "text-slate-400"}>Proximidad</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-slate-50 px-1.5 py-1 rounded border border-slate-150">
+                              <span className="text-amber-500 text-[10px]">★</span>
+                              <span className="text-slate-800">Rep. {report.validationFactors?.reputation ?? 4}/5</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-slate-50 px-1.5 py-1 rounded border border-slate-150">
+                              <span className="text-indigo-500 text-[9.5px]">🤖</span>
+                              <span className="text-slate-800">IA Conf. {report.validationFactors?.aiConfidence ?? 75}%</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-slate-50 px-1.5 py-1 rounded border border-slate-150">
+                              <span className="text-emerald-500 text-[10px]">👍</span>
+                              <span className="text-slate-800">Upvotes {report.validationFactors?.upvotes ?? 0}</span>
+                            </div>
+                          </div>
+                        </div>
+
                         {/* Description */}
                         <p className="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-150 leading-relaxed shadow-sm">
                           {report.description}
@@ -2077,14 +2575,34 @@ export default function App() {
 
                         {/* Core Controls */}
                         <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap gap-2 justify-between items-center">
-                          <button
-                            onClick={() => handleAiAnalysis(report.id)}
-                            disabled={analyzingAiId === report.id}
-                            className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1.5 border border-indigo-200 shadow-sm"
-                          >
-                            <Brain className={`w-3.5 h-3.5 ${analyzingAiId === report.id ? "animate-spin text-indigo-700" : "text-indigo-500"}`} />
-                            <span>{analyzingAiId === report.id ? "Gemini Analizando..." : "Auditar con Gemini AI"}</span>
-                          </button>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={async () => {
+                                try {
+                                  const res = await fetch(`/api/reports/${report.id}/auto-validate`, { method: "POST" });
+                                  if (res.ok) {
+                                    triggerSuccessMsg("¡Reglas de autovalidación multicriterio ejecutadas!");
+                                    fetchDbState();
+                                  }
+                                } catch (e) {
+                                  console.error(e);
+                                }
+                              }}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1.5 border border-slate-300 shadow-sm active:scale-95 duration-100"
+                            >
+                              <ShieldAlert className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Autoevaluar con Reglas</span>
+                            </button>
+
+                            <button
+                              onClick={() => handleAiAnalysis(report.id)}
+                              disabled={analyzingAiId === report.id}
+                              className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1.5 border border-indigo-200 shadow-sm"
+                            >
+                              <Brain className={`w-3.5 h-3.5 ${analyzingAiId === report.id ? "animate-spin text-indigo-700" : "text-indigo-500"}`} />
+                              <span>{analyzingAiId === report.id ? "Gemini Analizando..." : "Auditar con Gemini AI"}</span>
+                            </button>
+                          </div>
 
                           <div className="flex gap-1.5">
                             <button
