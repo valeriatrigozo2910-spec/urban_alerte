@@ -1,0 +1,368 @@
+{
+  "reports": [
+    {
+      "id": "rep-1",
+      "type": "DESLIZAMIENTO",
+      "severity": "ALTO",
+      "description": "Se observan grandes grietas en el terreno en la parte superior de las Laderas de Atumpampa tras las lluvias de anoche. Hay riesgo inminente de derrumbe de tierra sobre las casas de abajo.",
+      "latitude": -6.4782,
+      "longitude": -76.3605,
+      "locationName": "Laderas de Atumpampa Altas",
+      "status": "IN_VALIDATION",
+      "reporterName": "Juan Pérez Tuanama",
+      "reporterPhone": "+51 942 384 102",
+      "reporterReputation": 5,
+      "timestamp": "2026-07-20T13:07:32.829Z",
+      "upvotes": 4,
+      "hasAudio": true,
+      "audioTranscript": "Auxilio, la ladera arriba de mi casa se está agrietando y desprendiendo piedras, necesitamos que Defensa Civil venga rápido.",
+      "validationScore": 71,
+      "validationFactors": {
+        "gps": true,
+        "proximity": false,
+        "reputation": 5,
+        "aiConfidence": 75,
+        "upvotes": 4
+      }
+    },
+    {
+      "id": "rep-2",
+      "type": "INUNDACION",
+      "severity": "CRITICO",
+      "description": "El Río Cumbaza se está desbordando en la faja marginal de Morales, inundando los primeros sembríos y jardines. El caudal ha superado el nivel de alerta roja en el puente peatonal.",
+      "latitude": -6.4745,
+      "longitude": -76.386,
+      "locationName": "Faja Marginal del Río Cumbaza - Puente Morales",
+      "status": "VALIDATED_CIVIL_DEFENSE",
+      "reporterName": "María Ruiz Sangama",
+      "reporterPhone": "+51 965 201 493",
+      "reporterReputation": 4,
+      "timestamp": "2026-07-20T11:07:32.829Z",
+      "upvotes": 18,
+      "validationNotes": "Validado en campo por brigadistas de Defensa Civil. Se dispuso el cierre temporal de pase vehicular en la zona baja.",
+      "validationScore": 71,
+      "validationFactors": {
+        "gps": true,
+        "proximity": false,
+        "reputation": 4,
+        "aiConfidence": 75,
+        "upvotes": 18
+      }
+    },
+    {
+      "id": "rep-3",
+      "type": "QUEBRADA_ACTIVADA",
+      "severity": "MEDIO",
+      "description": "Acumulación masiva de plásticos y ramas obstruye el alcantarillado en la quebrada Amorarca, cerca de la I.E. Juan Guerra, provocando represamiento de agua de lluvia.",
+      "latitude": -6.4675,
+      "longitude": -76.3785,
+      "locationName": "Quebrada Amorarca (Cruze Jr. Las Flores)",
+      "status": "VALIDATED_MUNICIPAL",
+      "reporterName": "Carlos Dávila Meléndez",
+      "reporterPhone": "+51 931 029 448",
+      "reporterReputation": 3,
+      "timestamp": "2026-07-20T07:07:32.829Z",
+      "upvotes": 6,
+      "validationNotes": "Personal de limpieza pública de la Municipalidad de Morales ha sido asignado para descolmatar.",
+      "validationScore": 67,
+      "validationFactors": {
+        "gps": true,
+        "proximity": false,
+        "reputation": 3,
+        "aiConfidence": 75,
+        "upvotes": 6
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "id": "alert-1",
+      "title": "ALERTA TEMPRANA: Crecida Crítica del Río Cumbaza",
+      "message": "SENAMHI reporta nivel de caudal de 2.8m (umbral de Alerta Roja). Se exhorta a los vecinos de la Faja Marginal de Morales y Atumpampa evacuar preventivamente a zonas seguras de inmediato.",
+      "severity": "CRITICAL",
+      "targetSector": "Morales y Atumpampa",
+      "latitude": -6.4745,
+      "longitude": -76.386,
+      "radiusKm": 1.5,
+      "timestamp": "2026-07-20T14:37:32.829Z",
+      "active": true,
+      "createdBy": "DEFENSA_CIVIL"
+    }
+  ],
+  "riskZones": [
+    {
+      "id": "rz-1",
+      "name": "Laderas de Atumpampa",
+      "hazardType": "DESLIZAMIENTO",
+      "riskLevel": "ROJO",
+      "description": "Pendientes inestables propensas a deslizamientos por lluvias acumuladas continuas.",
+      "coordinates": [
+        {
+          "lat": -6.475,
+          "lng": -76.363
+        },
+        {
+          "lat": -6.48,
+          "lng": -76.355
+        },
+        {
+          "lat": -6.482,
+          "lng": -76.362
+        }
+      ],
+      "populationCount": 450,
+      "evacuationCenterName": "Polideportivo Atumpampa"
+    },
+    {
+      "id": "rz-2",
+      "name": "Faja Marginal del Río Cumbaza (Morales)",
+      "hazardType": "INUNDACION",
+      "riskLevel": "ROJO",
+      "description": "Zonas bajas inundables debido a desbordes estacionales del Río Cumbaza.",
+      "coordinates": [
+        {
+          "lat": -6.471,
+          "lng": -76.388
+        },
+        {
+          "lat": -6.476,
+          "lng": -76.382
+        },
+        {
+          "lat": -6.478,
+          "lng": -76.386
+        }
+      ],
+      "populationCount": 680,
+      "evacuationCenterName": "Colegio Francisco Izquierdo"
+    },
+    {
+      "id": "rz-3",
+      "name": "Sector Quebrada Shango",
+      "hazardType": "QUEBRADA_ACTIVADA",
+      "riskLevel": "NARANJA",
+      "description": "Cauce urbano susceptible a desbordes rápidos por colmatación de basura.",
+      "coordinates": [
+        {
+          "lat": -6.492,
+          "lng": -76.368
+        },
+        {
+          "lat": -6.497,
+          "lng": -76.363
+        },
+        {
+          "lat": -6.494,
+          "lng": -76.361
+        }
+      ],
+      "populationCount": 320,
+      "evacuationCenterName": "Refugio Temporal Parque de la Paz"
+    },
+    {
+      "id": "rz-4",
+      "name": "Quebrada Amorarca",
+      "hazardType": "QUEBRADA_ACTIVADA",
+      "riskLevel": "NARANJA",
+      "description": "Ruta de flujo rápido propensa a represamientos temporales.",
+      "coordinates": [
+        {
+          "lat": -6.465,
+          "lng": -76.381
+        },
+        {
+          "lat": -6.47,
+          "lng": -76.377
+        },
+        {
+          "lat": -6.467,
+          "lng": -76.375
+        }
+      ],
+      "populationCount": 150,
+      "evacuationCenterName": "I.E. Juan Guerra"
+    },
+    {
+      "id": "rz-5",
+      "name": "Sector Suchiche (Centro)",
+      "hazardType": "LLUVIA_EXTREMA",
+      "riskLevel": "AMARILLO",
+      "description": "Inundaciones pluviales por deficiencias en el drenaje pluvial de la ciudad.",
+      "coordinates": [
+        {
+          "lat": -6.483,
+          "lng": -76.369
+        },
+        {
+          "lat": -6.487,
+          "lng": -76.365
+        },
+        {
+          "lat": -6.489,
+          "lng": -76.368
+        }
+      ],
+      "populationCount": 1200,
+      "evacuationCenterName": "Plaza Suchiche"
+    }
+  ],
+  "helperCenters": [
+    {
+      "id": "hc-1",
+      "name": "Hospital de Apoyo Tarapoto",
+      "type": "HOSPITAL",
+      "latitude": -6.4862,
+      "longitude": -76.3615,
+      "phone": "042-522122",
+      "address": "Av. Angel Delgado Morey 450"
+    },
+    {
+      "id": "hc-2",
+      "name": "Bomberos Voluntarios Tarapoto N° 71",
+      "type": "BOMBEROS",
+      "latitude": -6.488,
+      "longitude": -76.365,
+      "phone": "042-523333",
+      "address": "Jr. San Martín 520, Tarapoto"
+    },
+    {
+      "id": "hc-3",
+      "name": "Comisaría Sectorial de Tarapoto",
+      "type": "POLICIA",
+      "latitude": -6.491,
+      "longitude": -76.369,
+      "phone": "042-522022",
+      "address": "Jr. Ramírez Hurtado 210"
+    },
+    {
+      "id": "hc-4",
+      "name": "Polideportivo Atumpampa (Refugio Oficial)",
+      "type": "REFUGIO",
+      "latitude": -6.4795,
+      "longitude": -76.358,
+      "phone": "942-888-777",
+      "address": "Sector Atumpampa, Tarapoto"
+    },
+    {
+      "id": "hc-5",
+      "name": "Oficina de Defensa Civil Provincial",
+      "type": "DEFENSA_CIVIL",
+      "latitude": -6.4835,
+      "longitude": -76.3725,
+      "phone": "042-525000",
+      "address": "Municipalidad Provincial de San Martín, Jr. Gregorio Delgado 120"
+    }
+  ],
+  "forum": [
+    {
+      "id": "post-1",
+      "authorName": "Brigadista Manuel Silva",
+      "authorBadge": "Líder de Brigada Atumpampa",
+      "content": "¡Vecinos de Atumpampa! Nos estamos reuniendo en el local comunal para coordinar la limpieza de las canaletas de drenaje y colocar sacos de arena. Todo apoyo de voluntariado es bienvenido.",
+      "timestamp": "2026-07-20T12:07:32.829Z",
+      "upvotes": 15,
+      "repliesCount": 4,
+      "isBrigadeHelp": true
+    },
+    {
+      "id": "post-2",
+      "authorName": "Rosa Marín",
+      "authorBadge": "Vecina Activa Suchiche",
+      "content": "¿Alguien sabe si el tránsito hacia Banda de Shilcayo está fluido? Hay reportes de deslizamiento de lodo cerca de la bajada.",
+      "timestamp": "2026-07-20T10:07:32.829Z",
+      "upvotes": 8,
+      "repliesCount": 2
+    }
+  ],
+  "gamification": {
+    "name": "",
+    "phone": "",
+    "dni": "",
+    "isRegistered": false,
+    "points": 420,
+    "level": 4,
+    "badgeTitle": "Vigilante Comunitario Senior",
+    "reportsSubmitted": 8,
+    "verifiedReports": 6,
+    "badges": [
+      {
+        "id": "b1",
+        "title": "Reportero Pionero",
+        "description": "Envió su primer reporte de riesgo real verificado",
+        "icon": "Compass",
+        "unlocked": true,
+        "unlockedAt": "2026-07-10T15:07:32.829Z"
+      },
+      {
+        "id": "b2",
+        "title": "Ojo de Halcón",
+        "description": "Reportó un agrietamiento detectado a tiempo",
+        "icon": "Eye",
+        "unlocked": true,
+        "unlockedAt": "2026-07-15T15:07:32.829Z"
+      },
+      {
+        "id": "b3",
+        "title": "Confirmación Vecinal",
+        "description": "Ayudó a validar 5 alertas de vecinos",
+        "icon": "CheckCircle",
+        "unlocked": true,
+        "unlockedAt": "2026-07-18T15:07:32.829Z"
+      },
+      {
+        "id": "b4",
+        "title": "Héroe de Evacuación",
+        "description": "Participó activamente en simulacro institucional",
+        "icon": "ShieldAlert",
+        "unlocked": false
+      }
+    ]
+  },
+  "weather": {
+    "temp": 29,
+    "humidity": 84,
+    "windSpeed": 14,
+    "precipitationMm": 45,
+    "senamhiRiskIndex": "ALTO",
+    "description": "Lluvias moderadas continuas con posibilidad de tormentas eléctricas aisladas en la provincia de San Martín.",
+    "forecast": [
+      {
+        "day": "Hoy",
+        "temp": 29,
+        "precipitationProb": 90,
+        "condition": "Lluvia Fuerte"
+      },
+      {
+        "day": "Mañana",
+        "temp": 31,
+        "precipitationProb": 75,
+        "condition": "Tormentas"
+      },
+      {
+        "day": "Miércoles",
+        "temp": 32,
+        "precipitationProb": 60,
+        "condition": "Llovizna"
+      },
+      {
+        "day": "Jueves",
+        "temp": 33,
+        "precipitationProb": 40,
+        "condition": "Nublado"
+      },
+      {
+        "day": "Viernes",
+        "temp": 34,
+        "precipitationProb": 20,
+        "condition": "Parcialmente Soleado"
+      }
+    ]
+  },
+  "logs": [
+    {
+      "timestamp": "2026-07-20T15:07:32.829Z",
+      "action": "Sistema inicializado con semillas de Urban Alert",
+      "author": "Servidor"
+    }
+  ]
+}

@@ -265,9 +265,9 @@ const defaultForum: ForumPost[] = [
 ];
 
 const defaultGamification: UserGamification = {
-  name: "Valeria Trigozo",
-  phone: "+51 942 222 111",
-  dni: "45829103",
+  name: "",
+  phone: "",
+  dni: "",
   isRegistered: false,
   points: 420,
   level: 4,

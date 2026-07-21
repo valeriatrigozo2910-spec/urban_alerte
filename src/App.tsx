@@ -48,7 +48,12 @@ import {
   MessageSquare,
   BookOpen,
   User,
-  Phone
+  Phone,
+  Settings,
+  Languages,
+  Sun,
+  Moon,
+  Smartphone
 } from "lucide-react";
 
 import {
@@ -65,6 +70,7 @@ import {
   AIAnalysis
 } from "./types.js";
 
+import { translations, Language } from "./i18n";
 import { initialDb } from "./fallbackDb";
 import { SmartGISMap } from "./components/SmartGISMap";
 
@@ -89,6 +95,49 @@ export default function App() {
     "onboarding" | "registro" | "inicio" | "mapa" | "alertas" | "alerta_detalle" | "reportar" | "foro" | "perfil" | "mas"
   >("onboarding");
   const [onboardingStep, setOnboardingStep] = useState(1);
+
+  // --- ACCESSIBILITY STATES ---
+  const [language, setLanguage] = useState<Language>(() => {
+    const saved = localStorage.getItem("urbanalert_lang");
+    return (saved === "es" || saved === "en") ? saved as Language : "es";
+  });
+
+  const [vibrateEnabled, setVibrateEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem("urbanalert_vibrate");
+    return saved !== "false";
+  });
+
+  const [theme, setTheme] = useState<"light" | "dark" | "system">(() => {
+    const saved = localStorage.getItem("urbanalert_theme");
+    return (saved === "light" || saved === "dark" || saved === "system") ? (saved as "light" | "dark" | "system") : "system";
+  });
+
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+
+  useEffect(() => {
+    localStorage.setItem("urbanalert_lang", language);
+  }, [language]);
+
+  useEffect(() => {
+    localStorage.setItem("urbanalert_vibrate", vibrateEnabled ? "true" : "false");
+  }, [vibrateEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem("urbanalert_theme", theme);
+    if (theme === "system") {
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      setResolvedTheme(mediaQuery.matches ? "dark" : "light");
+      const handleChange = () => {
+        setResolvedTheme(mediaQuery.matches ? "dark" : "light");
+      };
+      mediaQuery.addEventListener("change", handleChange);
+      return () => mediaQuery.removeEventListener("change", handleChange);
+    } else {
+      setResolvedTheme(theme);
+    }
+  }, [theme]);
+
+  const t = translations[language];
 
   // User Registration State
   const [registerName, setRegisterName] = useState("");
@@ -221,6 +270,55 @@ export default function App() {
   useEffect(() => {
     fetchDbState();
   }, []);
+
+  // --- ACCESSIBILITY ACTIONS FOR HIGH-PRIORITY ALERTS ---
+  const [isVisualAlerting, setIsVisualAlerting] = useState(false);
+
+  useEffect(() => {
+    if (activeNotification) {
+      // 1. Auditory Chime (using native browser AudioContext to ensure sound alerts alongside visual)
+      try {
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioContextClass) {
+          const audioContext = new AudioContextClass();
+          const oscillator = audioContext.createOscillator();
+          const gainNode = audioContext.createGain();
+          oscillator.connect(gainNode);
+          gainNode.connect(audioContext.destination);
+          oscillator.type = "sine";
+          oscillator.frequency.setValueAtTime(880, audioContext.currentTime); // A5 note
+          gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+          oscillator.start();
+          oscillator.stop(audioContext.currentTime + 0.35); // 350ms chime duration
+        }
+      } catch (e) {
+        console.warn("Auditory chime was blocked or not supported by client environment:", e);
+      }
+
+      // 2. Hardware Haptic Vibration (using standard Navigator API with full fallback capability)
+      if (vibrateEnabled) {
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          try {
+            navigator.vibrate([300, 150, 300]);
+            triggerSuccessMsg(t.vibrateAlertText);
+          } catch (e) {
+            console.warn("Haptic vibration error ignored:", e);
+          }
+        } else {
+          // Hardware is unsupported - simulate gracefully for testing/PM purposes
+          console.log("[Haptic Alert Simulation] Device Vibrated: [300ms, 150ms, 300ms]");
+          triggerSuccessMsg(`📳 ${t.vibrateAlertText} (${language === "es" ? "Simulada" : "Simulated"})`);
+        }
+      }
+
+      // 3. Visual Alerts overlay Activation (Simultaneous with Audio and Haptics)
+      setIsVisualAlerting(true);
+      const timer = setTimeout(() => {
+        setIsVisualAlerting(false);
+      }, 8000);
+      return () => clearTimeout(timer);
+    }
+  }, [activeNotification, vibrateEnabled, language]);
 
   // Trigger floating alert success
   const triggerSuccessMsg = (msg: string) => {
@@ -1005,7 +1103,9 @@ export default function App() {
         
         {/* COLUMN 1: SMARTPHONE SIMULATOR (URBAN ALERT MOBILE) */}
         {/* ======================================================== */}
-        <section className="w-full xl:w-[380px] bg-white rounded-[44px] border-[12px] border-slate-850 shadow-2xl relative flex flex-col overflow-hidden shrink-0 h-[740px] xl:h-full">
+        <section className={`w-full xl:w-[380px] bg-white rounded-[44px] border-[12px] border-slate-850 shadow-2xl relative flex flex-col overflow-hidden shrink-0 h-[740px] xl:h-full transition-all ${
+          resolvedTheme === "dark" ? "dark border-slate-900" : ""
+        }`}>
           
           {/* Notch superior */}
           <div className="h-6 w-36 bg-slate-800 absolute top-0 left-1/2 -translate-x-1/2 rounded-b-2xl z-40 flex items-center justify-center">
@@ -1014,33 +1114,49 @@ export default function App() {
           </div>
 
           {/* SIMULATOR SCREEN CONTENT */}
-          <div className="flex-1 bg-[#f4faf8] relative flex flex-col overflow-y-auto pt-6 pb-14 text-slate-800 scrollbar-thin">
+          <div className={`flex-1 relative flex flex-col overflow-y-auto pt-6 pb-14 scrollbar-thin transition-colors duration-300 ${
+            resolvedTheme === "dark" 
+              ? "bg-slate-950 text-slate-100" 
+              : "bg-[#f4faf8] text-slate-800"
+          }`}>
             
             {/* Grid pattern */}
             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: "radial-gradient(#059669 1.5px, transparent 1.5px)", backgroundSize: "16px 16px" }}></div>
 
+            {/* Visual alert complement (flashing red / amber banner) */}
+            {isVisualAlerting && (
+              <div className="absolute inset-x-0 top-0 z-50 bg-rose-600 text-white font-black text-[9px] py-1.5 text-center tracking-wider animate-pulse flex items-center justify-center gap-1.5 shadow-md">
+                <AlertTriangle className="w-3.5 h-3.5 text-white animate-spin" />
+                <span>{t.visualAlertBanner}</span>
+              </div>
+            )}
+
+            {isVisualAlerting && (
+              <div className="absolute inset-0 border-4 border-rose-500/60 pointer-events-none rounded-[32px] z-40 animate-pulse"></div>
+            )}
+
             {/* Simulated Live Push Notification Toast */}
             {activeNotification && (
-              <div className="absolute top-2 left-3 right-3 bg-white border border-rose-200 border-l-4 border-l-rose-500 p-3 rounded-xl shadow-xl z-50 animate-bounce text-slate-800">
+              <div className="absolute top-2 left-3 right-3 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/50 border-l-4 border-l-rose-500 p-3 rounded-xl shadow-xl z-50 animate-bounce text-slate-800 dark:text-slate-100 transition-colors">
                 <div className="flex justify-between items-start">
-                  <div className="flex items-center gap-1.5 text-rose-600">
+                  <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
                     <ShieldAlert className="w-4 h-4 shrink-0" />
                     <span className="text-[10px] font-black uppercase tracking-wider">URBAN ALERT • ALERTA</span>
                   </div>
-                  <button onClick={() => setActiveNotification(null)} className="text-slate-400 hover:text-slate-600">
+                  <button onClick={() => setActiveNotification(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
-                <h5 className="text-[11px] font-bold text-slate-900 mt-1">{activeNotification.title}</h5>
-                <p className="text-[10px] text-slate-600 mt-0.5 line-clamp-2 leading-relaxed">{activeNotification.message}</p>
+                <h5 className="text-[11px] font-bold text-slate-900 dark:text-white mt-1">{activeNotification.title}</h5>
+                <p className="text-[10px] text-slate-600 dark:text-slate-350 mt-0.5 line-clamp-2 leading-relaxed">{activeNotification.message}</p>
                 <button
                   onClick={() => {
                     setMobileScreen("alertas");
                     setActiveNotification(null);
                   }}
-                  className="mt-1.5 text-[9px] text-emerald-600 font-extrabold hover:underline block text-right"
+                  className="mt-1.5 text-[9px] text-emerald-600 dark:text-emerald-400 font-extrabold hover:underline block text-right"
                 >
-                  Ver recomendación e instructivos
+                  {language === "es" ? "Ver recomendación e instructivos" : "View recommendations and instructions"}
                 </button>
               </div>
             )}
@@ -1442,19 +1558,19 @@ export default function App() {
                       />
                     ))}
                     <CheckCircle className="w-4 h-4 text-white" />
-                    <span>INGRESAR</span>
+                    <span>{t.enterButton}</span>
                   </button>
 
                   {/* Secondary Outline Button "Explorar mapa de riesgos" */}
                   <button
                     onClick={() => {
                       setMobileScreen("mapa");
-                      triggerSuccessMsg("Abriendo visor georreferenciado directo...");
+                      triggerSuccessMsg(language === "es" ? "Abriendo visor georreferenciado directo..." : "Opening direct georeferenced viewer...");
                     }}
                     className="w-full py-3 bg-white/5 hover:bg-white/15 text-white border border-white/30 font-extrabold rounded-2xl text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-2 backdrop-blur-sm shadow-sm active:scale-95 duration-200"
                   >
                     <Map className="w-4 h-4 text-emerald-400" />
-                    <span>Explorar mapa de riesgos</span>
+                    <span>{t.exploreMapButton}</span>
                   </button>
                 </div>
 
@@ -1574,22 +1690,32 @@ export default function App() {
               <div className="p-3 flex-1 flex flex-col gap-3.5 relative z-10">
                 
                 {/* Simulator Header Section with Profile Avatar Trigger */}
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
                   <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-black uppercase text-slate-900 tracking-wide">Urban Alert</span>
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 animate-pulse" />
+                    <span className="text-xs font-black uppercase text-slate-900 dark:text-white tracking-wide">Urban Alert</span>
                   </div>
                   
-                  <button
-                    onClick={() => setMobileScreen("perfil")}
-                    className="flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 rounded-full border border-emerald-200 transition-all active:scale-95 shrink-0"
-                    title="Ver Mi Perfil / Gamificación"
-                  >
-                    <User className="w-3 h-3 text-emerald-700" />
-                    <span className="text-[8.5px] text-emerald-800 font-extrabold max-w-[65px] truncate">
-                      {db?.gamification.name ? db.gamification.name.split(" ")[0] : "Ciudadano"}
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setMobileScreen("perfil")}
+                      className="flex items-center gap-1 px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 rounded-full border border-emerald-200 dark:border-emerald-800/40 transition-all active:scale-95 shrink-0"
+                      title="Ver Mi Perfil / Gamificación"
+                    >
+                      <User className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
+                      <span className="text-[8.5px] text-emerald-800 dark:text-emerald-300 font-extrabold max-w-[65px] truncate">
+                        {db?.gamification.name ? db.gamification.name.split(" ")[0] : (language === "es" ? "Ciudadano" : "Citizen")}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => setMobileScreen("mas")}
+                      className="p-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full border border-slate-200 dark:border-slate-750 transition-all active:scale-95 text-slate-600 dark:text-slate-350"
+                      title={t.settingsTitle}
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Search query: ¿Mi zona es segura? (Consultation module) */}
@@ -2316,48 +2442,234 @@ export default function App() {
               </div>
             )}
 
+            {/* 6. CONFIGURACION DE ACCESIBILIDAD SCREEN */}
+            {mobileScreen === "mas" && (
+              <div className="p-3 flex-1 flex flex-col gap-4 relative z-10 animate-fade-in text-slate-800 dark:text-slate-100">
+                
+                {/* Header */}
+                <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setMobileScreen("inicio")}
+                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 dark:text-slate-400 transition-all"
+                    >
+                      <ChevronRight className="w-4 h-4 rotate-180" />
+                    </button>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                      {t.settingsTitle}
+                    </h3>
+                  </div>
+                </div>
+
+                {/* Body settings container */}
+                <div className="space-y-4">
+                  
+                  {/* LANGUAGE CARD */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
+                    <div className="flex items-center gap-2.5 mb-2.5">
+                      <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-xl">
+                        <Languages className="w-4 h-4" />
+                      </div>
+                      <div className="text-left">
+                        <h4 className="text-[10.5px] font-black text-slate-900 dark:text-white uppercase tracking-wide">
+                          {t.languageSelect}
+                        </h4>
+                        <p className="text-[8px] text-slate-400">
+                          Select your preferred interface language
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 mt-1">
+                      <button
+                        onClick={() => setLanguage("es")}
+                        className={`py-1.5 rounded-xl text-[9.5px] font-black uppercase tracking-wider transition-all border ${
+                          language === "es"
+                            ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-650 dark:text-slate-300 hover:bg-slate-100"
+                        }`}
+                      >
+                        Español (ES)
+                      </button>
+                      <button
+                        onClick={() => setLanguage("en")}
+                        className={`py-1.5 rounded-xl text-[9.5px] font-black uppercase tracking-wider transition-all border ${
+                          language === "en"
+                            ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-650 dark:text-slate-300 hover:bg-slate-100"
+                        }`}
+                      >
+                        English (EN)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* VIBRATION CARD */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-1.5 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 rounded-xl">
+                          <Smartphone className="w-4 h-4" />
+                        </div>
+                        <div className="text-left">
+                          <h4 className="text-[10.5px] font-black text-slate-900 dark:text-white uppercase tracking-wide">
+                            {t.vibrationSetting}
+                          </h4>
+                          <p className="text-[8px] text-slate-400">
+                            Haptic response on critical alerts
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          setVibrateEnabled(true);
+                          if (navigator.vibrate) navigator.vibrate(100);
+                        }}
+                        className={`flex-1 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all border ${
+                          vibrateEnabled
+                            ? "bg-[#2E7D32] border-[#2E7D32] text-white shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-500 dark:text-slate-450 hover:bg-slate-100"
+                        }`}
+                      >
+                        {t.vibrationOn}
+                      </button>
+                      <button
+                        onClick={() => setVibrateEnabled(false)}
+                        className={`flex-1 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all border ${
+                          !vibrateEnabled
+                            ? "bg-rose-700 border-rose-700 text-white shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-500 dark:text-slate-450 hover:bg-slate-100"
+                        }`}
+                      >
+                        {t.vibrationOff}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* THEME SELECTOR CARD */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
+                    <div className="flex items-center gap-2.5 mb-2.5 text-left">
+                      <div className="p-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-xl">
+                        {resolvedTheme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                      </div>
+                      <div>
+                        <h4 className="text-[10.5px] font-black text-slate-900 dark:text-white uppercase tracking-wide">
+                          {t.themeSetting}
+                        </h4>
+                        <p className="text-[8px] text-slate-400">
+                          Configure dark/light visual contrast
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 mt-1 text-center">
+                      <button
+                        onClick={() => setTheme("light")}
+                        className={`py-1.5 px-1 rounded-xl text-[8.5px] font-black uppercase tracking-wider transition-all border flex flex-col items-center gap-0.5 ${
+                          theme === "light"
+                            ? "bg-amber-600 border-amber-600 text-white shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-650 dark:text-slate-450 hover:bg-slate-100"
+                        }`}
+                      >
+                        <Sun className="w-3.5 h-3.5" />
+                        <span>Claro</span>
+                      </button>
+                      
+                      <button
+                        onClick={() => setTheme("dark")}
+                        className={`py-1.5 px-1 rounded-xl text-[8.5px] font-black uppercase tracking-wider transition-all border flex flex-col items-center gap-0.5 ${
+                          theme === "dark"
+                            ? "bg-[#21262d] border-[#30363d] text-indigo-400 shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-650 dark:text-slate-450 hover:bg-slate-100"
+                        }`}
+                      >
+                        <Moon className="w-3.5 h-3.5" />
+                        <span>Oscuro</span>
+                      </button>
+
+                      <button
+                        onClick={() => setTheme("system")}
+                        className={`py-1.5 px-1 rounded-xl text-[8.5px] font-black uppercase tracking-wider transition-all border flex flex-col items-center gap-0.5 ${
+                          theme === "system"
+                            ? "bg-slate-700 border-slate-600 text-slate-200 shadow-xs"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-750 text-slate-650 dark:text-slate-450 hover:bg-slate-100"
+                        }`}
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        <span>Sistema</span>
+                      </button>
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* Visual Alert Test & Simulation Panel */}
+                <div className="mt-auto bg-slate-900/10 dark:bg-black/25 p-3 rounded-xl border border-slate-200/40 dark:border-white/5 text-center text-[9px] text-slate-500">
+                  <p className="leading-snug">
+                    ⚙️ Las mejoras se guardan de forma segura en <strong>localStorage</strong> (Offline First). 
+                  </p>
+                  <button
+                    onClick={() => {
+                      setActiveNotification({
+                        title: language === "es" ? "⚠️ ALERTA DE PRUEBA: Deslizamiento" : "⚠️ TEST ALERT: Landslide",
+                        message: language === "es" ? "Simulación de evacuación preventiva activada desde accesibilidad." : "Preventive evacuation simulation triggered from accessibility.",
+                        alertId: "alert-test-vibrate"
+                      });
+                    }}
+                    className="mt-2.5 px-3 py-1 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg hover:bg-amber-500/25 transition-all text-[8.5px] font-black uppercase"
+                  >
+                    Probar Alerta Visual + Vibración
+                  </button>
+                </div>
+
+              </div>
+            )}
+
           </div>
 
           {/* SIMULATOR BOTTOM BAR NAVIGATION */}
-          <div className="h-14 bg-white border-t border-slate-200 absolute bottom-0 left-0 right-0 flex items-center justify-around px-2 shrink-0 z-40 shadow-[0_-2px_10px_rgba(0,0,0,0.02)]">
+          <div className="h-14 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 absolute bottom-0 left-0 right-0 flex items-center justify-around px-2 shrink-0 z-40 shadow-[0_-2px_10px_rgba(0,0,0,0.02)] transition-colors">
             <button
               onClick={() => setMobileScreen("inicio")}
-              className={`flex flex-col items-center gap-0.5 text-xs font-bold ${mobileScreen === "inicio" ? "text-emerald-600" : "text-slate-400 hover:text-slate-700"}`}
+              className={`flex flex-col items-center gap-0.5 text-xs font-bold transition-all active:scale-95 ${mobileScreen === "inicio" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-350"}`}
             >
               <Home className="w-5 h-5" />
-              <span className="text-[8.5px]">Inicio</span>
+              <span className="text-[8.5px] font-black">{t.navInicio}</span>
             </button>
 
             <button
               onClick={() => setMobileScreen("mapa")}
-              className={`flex flex-col items-center gap-0.5 text-xs font-bold ${mobileScreen === "mapa" ? "text-emerald-600" : "text-slate-400 hover:text-slate-700"}`}
+              className={`flex flex-col items-center gap-0.5 text-xs font-bold transition-all active:scale-95 ${mobileScreen === "mapa" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-350"}`}
             >
               <Map className="w-5 h-5" />
-              <span className="text-[8.5px]">Mapa</span>
+              <span className="text-[8.5px] font-black">{t.navMapa}</span>
             </button>
 
             <button
               onClick={() => setMobileScreen("alertas")}
-              className={`flex flex-col items-center gap-0.5 text-xs font-bold ${mobileScreen === "alertas" ? "text-emerald-500" : "text-slate-400 hover:text-white"}`}
+              className={`flex flex-col items-center gap-0.5 text-xs font-bold transition-all active:scale-95 ${mobileScreen === "alertas" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-350"}`}
             >
               <Bell className="w-5 h-5" />
-              <span className="text-[8.5px]">Alertas</span>
+              <span className="text-[8.5px] font-black">{t.navAlertas}</span>
             </button>
 
             <button
               onClick={() => setMobileScreen("reportar")}
-              className={`flex flex-col items-center gap-0.5 text-xs font-bold ${mobileScreen === "reportar" ? "text-emerald-500" : "text-slate-400 hover:text-white"}`}
+              className={`flex flex-col items-center gap-0.5 text-xs font-bold transition-all active:scale-95 ${mobileScreen === "reportar" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-350"}`}
             >
               <Plus className="w-5 h-5" />
-              <span className="text-[8.5px]">Reportar</span>
+              <span className="text-[8.5px] font-black">{t.navReportar}</span>
             </button>
 
             <button
               onClick={() => setMobileScreen("foro")}
-              className={`flex flex-col items-center gap-0.5 text-xs font-bold ${mobileScreen === "foro" ? "text-emerald-500" : "text-slate-400 hover:text-white"}`}
+              className={`flex flex-col items-center gap-0.5 text-xs font-bold transition-all active:scale-95 ${mobileScreen === "foro" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-350"}`}
             >
               <MessageSquare className="w-5 h-5" />
-              <span className="text-[8.5px]">Vecinos</span>
+              <span className="text-[8.5px] font-black">{t.navForo}</span>
             </button>
           </div>
 
